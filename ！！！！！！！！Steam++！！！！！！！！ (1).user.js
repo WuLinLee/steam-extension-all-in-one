@@ -11,8 +11,6 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
-// @match        *://howlongtobeat.com/*
-// @match        *://www.howlongtobeat.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -721,46 +719,69 @@ steam-extension-all-in-one */
             return match[1].replace(/_/g, ' ');
         }
     }
-    // HLTB 会对部分非浏览器请求返回 HTML 验证页。请求改为在 HLTB 页面内
-    // 通过 CEF 的同源 fetch 发出，让 Steam 原生浏览器使用真实网络栈和指纹。
+    // Watt Toolkit 在启用脚本时会把 local.steampp.net 写入 Hosts，
+    // 由本机 HTTPS 反向代理处理 requestType=xhr，再由其 HttpClient 请求 HLTB。
+    // 这样不要求 howlongtobeat.com 本身进入 Hosts 加速清单或注入脚本。
     async function hltbRequest(method, url, body, headers) {
         const target = new URL(url, HLTB_ORIGIN);
         if (target.origin !== HLTB_ORIGIN) {
             throw new Error('已阻止非 HLTB 同源请求');
         }
+        if (!['GET', 'POST'].includes(String(method).toUpperCase())) {
+            throw new Error('HLTB 代理仅支持 GET / POST');
+        }
 
+        const proxyHeaders = { requestType: 'xhr' };
+        for (const [name, value] of Object.entries(headers || {})) {
+            if (String(name).toLowerCase() === 'content-type') {
+                // 本地代理从请求自身的 Content-Type 读取上游请求体类型。
+                proxyHeaders['Content-Type'] = value;
+            } else {
+                // Watt Toolkit 只转发带 -steamtool 后缀的自定义请求头。
+                proxyHeaders[name + '-steamtool'] = value;
+            }
+        }
+        if (!Object.keys(proxyHeaders).some(name => name.toLowerCase() === 'referer-steamtool')) {
+            proxyHeaders['Referer-steamtool'] = HLTB_HOME;
+        }
+        if (!Object.keys(proxyHeaders).some(name => name.toLowerCase() === 'origin-steamtool')) {
+            proxyHeaders['Origin-steamtool'] = HLTB_ORIGIN;
+        }
+
+        const proxyUrl = 'https://local.steampp.net/?request=' + encodeURIComponent(target.href);
         let response;
         try {
-            response = await window.fetch(target.href, {
-                method,
-                headers: headers || {},
+            response = await window.fetch(proxyUrl, {
+                method: String(method).toUpperCase(),
+                headers: proxyHeaders,
                 body: body || undefined,
-                credentials: 'same-origin',
-                mode: 'same-origin',
+                mode: 'cors',
+                credentials: 'omit',
                 cache: 'no-store',
-                redirect: 'follow',
-                referrer: HLTB_HOME,
-                referrerPolicy: 'strict-origin-when-cross-origin'
+                redirect: 'follow'
             });
         } catch (e) {
-            const error = new Error('HLTB 浏览器请求失败：' + (e && e.message ? e.message : '网络错误'));
+            const error = new Error('Watt Toolkit 本地请求代理不可用：' +
+                (e && e.message ? e.message : '网络错误') +
+                '。请确认加速服务正在运行且内置脚本已启用。');
             error.cause = e;
             throw error;
         }
 
         const text = await response.text();
         if (!response.ok) {
-            const error = new Error('HLTB HTTP ' + response.status);
+            const error = new Error('HLTB 请求经 Watt Toolkit 代理失败（本地 HTTP ' +
+                response.status + '）' + (text ? '：' + text.slice(0, 180) : ''));
             error.status = response.status;
             error.responseText = text.slice(0, 300);
-            error.finalUrl = response.url;
+            error.finalUrl = target.href;
             throw error;
         }
         return {
             status: response.status,
             text,
             headers: response.headers,
-            finalUrl: response.url
+            finalUrl: target.href
         };
     }
 
@@ -1174,17 +1195,18 @@ steam-extension-all-in-one */
             hltbBtn.dataset.clickBound = 'true';
             hltbBtn.addEventListener('click', event => {
                 event.preventDefault();
-                // 直接打开真实 HLTB 站点，保留 Steam 自己的原生独立窗口。
-                // 搜索将在 HLTB 页面内由 CEF 同源 fetch 执行。
+                // 在用户点击的同步手势中创建 Steam 原生 CEF 独立窗口。
+                // 弹窗先保持 about:blank，由当前 Steam 页面写入搜索列表并执行 HLTB 请求。
                 const initialName = cleanHltbName(getSteamSlugName() || getGameTitle() || '');
-                const initialUrl = initialName
-                    ? HLTB_HOME + '?steampp_hltb_search=' + encodeURIComponent(initialName)
-                    : HLTB_HOME;
-                const resultWindow = window.open(initialUrl, '_blank');
+                const resultWindow = window.open('about:blank', '_blank');
                 if (!resultWindow) {
                     alert('Steam 未能创建 HLTB 独立窗口，请检查 Steam 客户端的弹窗限制后重试。');
                     return;
                 }
+                renderHltbPopup(resultWindow, {
+                    query: initialName,
+                    loading: true
+                });
                 hltbBtn.title = initialName ? '正在搜索：' + initialName : '正在读取游戏名称…';
 
                 (async () => {
@@ -1196,17 +1218,19 @@ steam-extension-all-in-one */
                     const cleanName = cleanHltbName(hltbName);
                     if (!cleanName) throw new Error('没有取得可用的英文游戏名称');
 
-                    // 如果 Steam 商店名称与 URL slug 不同（例如 DLC），
-                    // 重新导航同一个窗口，不创建第二个窗口。
-                    if (cleanName !== initialName && resultWindow && !resultWindow.closed) {
-                        resultWindow.location.replace(
-                            HLTB_HOME + '?steampp_hltb_search=' + encodeURIComponent(cleanName)
-                        );
-                    }
                     hltbBtn.title = '正在搜索：' + cleanName;
+                    if (resultWindow && !resultWindow.closed) {
+                        await runHltbPopupSearch(resultWindow, cleanName);
+                    }
                 })().catch(e => {
                     console.warn('[Steam++ HLTB] 读取 Steam 游戏名称失败：', e);
-                    hltbBtn.title = 'HLTB 已打开；游戏名称读取失败';
+                    if (resultWindow && !resultWindow.closed) {
+                        renderHltbPopup(resultWindow, {
+                            query: initialName,
+                            error: e && e.message ? e.message : '读取 Steam 游戏名称失败'
+                        });
+                    }
+                    hltbBtn.title = 'HLTB 搜索失败';
                 });
             });
         }
@@ -1216,20 +1240,8 @@ steam-extension-all-in-one */
     } else {
         main();
     }
-    // 本脚本也匹配 HLTB 域名；在真正的 HLTB 页面上下文中执行站内搜索。
-    if (/^(?:www\.)?howlongtobeat\.com$/i.test(location.hostname)) {
-        const pageParams = new URLSearchParams(location.search);
-        const requestedName = cleanHltbName(pageParams.get('steampp_hltb_search') || '');
-        if (requestedName) {
-            // 先确认本脚本已在 HLTB 页面执行并启动搜索，再清除一次性参数。
-            runHltbPopupSearch(window, requestedName);
-            pageParams.delete('steampp_hltb_search');
-            const remainingQuery = pageParams.toString();
-            const cleanUrl = location.pathname +
-                (remainingQuery ? '?' + remainingQuery : '') + location.hash;
-            history.replaceState(null, document.title, cleanUrl);
-        }
-    }
+    // HLTB 搜索由 Steam 页面通过 Watt Toolkit 本地 XHR 代理完成；
+    // 不再依赖 howlongtobeat.com 页面注入。
 })();
 
 
