@@ -1,6 +1,6 @@
 # Steam Extension All-in-One
 
-将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.9** 和 **Steam++ 快捷版 v2.27**。
+将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.9** 和 **Steam++ 快捷版 v2.28**。
 
 > **脚本一和脚本二是二选一。不要同时启用，也不要同时安装两个版本。** 两个版本包含大量重复功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -10,7 +10,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.27（也可在 Tampermonkey 中运行）
+### 脚本二：Steam++ 快捷版 v2.28（也可在 Tampermonkey 中运行）
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -81,7 +81,7 @@
 
 自动匹配时优先使用 Steam AppID，并结合发行年份区分同名游戏。匹配失败时，可以在面板中输入游戏名称重新搜索；清除按钮可以清理当前游戏的查询缓存并重新获取数据。对于 DLC，脚本会尝试使用对应本体游戏进行回退查询。
 
-脚本二不包含这套自动查询面板。游戏购买区域的 **HLTB** 按钮会在 Steam 原生弹窗中优先通过社区维护的 Steam AppID → HLTB 映射接口查询；没有映射记录或映射服务不可用时，会使用 Steam 英文游戏名搜索 HLTB，并通过标题/别名及 HLTB 记录中的 Steam ID 校验候选，尽量避免误匹配。确认匹配后显示主线、主线 + 额外内容和 100% 完成时长；点击游戏名称或详情按钮可进入 HLTB 官网对应页面。DLC 会先回退查询本体游戏。脚本二同时提供 **SteamDB** 快捷按钮。
+脚本二不包含这套自动查询面板。游戏购买区域的 **HLTB** 按钮会在 Steam 原生弹窗中优先通过社区维护的 Steam AppID → HLTB 映射接口查询；没有映射记录或映射服务不可用时，会使用 Steam 英文游戏名匹配 [社区维护的 HLTB CSV 数据快照](https://github.com/johagan94/hltb-dataset-plugin)，不再调用 HLTB 官网搜索接口。快照日期为 2026-03-27，包含约 5.5 万条有通关时长的记录，下载后会尝试缓存到本地。匹配成功后显示主线、主线 + 额外内容和 100% 完成时长；点击游戏名称或详情按钮可进入 HLTB 对应游戏详情页。DLC 会先回退查询本体游戏。该快照不是实时数据，较新或未收录的游戏可能无法匹配。脚本二同时提供 **SteamDB** 快捷按钮。
 
 ### 4. PY 查价助手（SteamPy）
 
@@ -123,11 +123,11 @@
 | 脚本 | 当前版本 | 适用方式 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.9** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.27** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.28** | Steam++ 脚本配置 / Tampermonkey |
 
 本次更新：
 
-- 脚本二升级至 2.27：AppID 映射无记录或映射服务不可用时，改用 Steam 英文游戏名搜索 HLTB，并校验候选记录；不再使用单款游戏的 AppID 特例。
+- 脚本二升级至 2.28：AppID 映射无记录或映射服务不可用时，改为匹配社区 HLTB 离线数据快照；移除 HLTB 官网实时搜索逻辑及单款游戏特例。
 - 愿望单右上角改用 Steam Labs Deep Dive 使用的原版刷新 SVG 图标，点击后刷新中国区史低数据。
 - 愿望单史低请求增加超时处理，失败后可以重新尝试；修正折扣信息缺失时的显示。
 - 修复 SteamPy 商品页购买表单晚加载时可能漏掉查价的问题，并加强异常响应和无效购买链接处理。
