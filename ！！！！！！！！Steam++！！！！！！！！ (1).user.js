@@ -624,6 +624,7 @@ steam-extension-all-in-one */
             return {
                 name: data.name ? String(data.name).trim() : null,
                 type: data.type ? String(data.type) : null,
+                releaseDate: data.release_date && data.release_date.date ? String(data.release_date.date) : null,
                 fullgame: full && full.name ? full : null,
             };
         } catch (e) {
@@ -1002,7 +1003,7 @@ steam-extension-all-in-one */
         let body = '';
 
         if (state.loading) {
-            body = '<div class="notice">' + (state.searchingByTitle ? 'AppID 暂无映射，正在按英文标题搜索 HLTB…' : '正在查询 HLTB 游戏数据…') + '</div>';
+            body = '<div class="notice">' + (state.searchingByTitle ? 'AppID 暂无映射，正在匹配社区英文标题数据…' : '正在查询 HLTB 游戏数据…') + '</div>';
         } else if (state.error || state.notFound) {
             const message = state.error || state.message || 'HLTB 未找到可靠的英文标题匹配结果。';
             body = '<div class="notice' + (state.error ? ' error' : '') + '">' +
