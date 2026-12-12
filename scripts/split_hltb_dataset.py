@@ -41,6 +41,46 @@ REQUIRED_COLUMNS = {
 # key 为 HLTB ID；别名同时写入对应游戏记录和 aliases.json 查询索引。
 MANUAL_ALIASES_BY_ID: dict[int, list[str]] = {
     156025: ["Sora no Kiseki the 1st"],
+    6426: ["Nayuta no Kiseki KAI", "Nayuta no Kiseki"],
+    10598: ["Ao no Kiseki Kai", "The Legend of Heroes: Ao no Kiseki KAI"],
+    10599: ["Zero no Kiseki Kai", "The Legend of Heroes: Zero no Kiseki Kai"],
+    14320: ["Sen no Kiseki I KAI", "The Legend of Heroes: Sen no Kiseki I KAI -Thors Military Academy 1204-"],
+    23196: ["Sen no Kiseki II KAI", "The Legend of Heroes: Sen no Kiseki II KAI -The Erebonian Civil War-"],
+    55663: ["Sen no Kiseki III", "The Legend of Heroes: Sen no Kiseki III"],
+    69471: ["Sen no Kiseki IV", "The Legend of Heroes: Sen no Kiseki IV -THE END OF SAGA-"],
+    82480: ["Hajimari no Kiseki", "The Legend of Heroes: Hajimari no Kiseki"],
+    94547: ["Kuro no Kiseki", "The Legend of Heroes: Kuro no Kiseki"],
+    115699: ["Kuro no Kiseki II", "The Legend of Heroes: Kuro no Kiseki II -Crimson Sin-"],
+    153294: ["Kai no Kiseki", "The Legend of Heroes: Kai no Kiseki -Farewell, O Zemuria-"],
+    70939: ["Ys IX Monstrum Nox"],
+    118898: ["Ys X Proud Nordics", "Ys X: Proud Nordics"],
+}
+
+MANUAL_STEAM_APPID_MAPPINGS: list[tuple[int, int, str]] = [
+    (1450120, 14320, "The Legend of Heroes: Sen no Kiseki I KAI -Thors Military Academy 1204-"),
+    (1450090, 23196, "The Legend of Heroes: Sen no Kiseki II KAI -The Erebonian Civil War-"),
+    (1450080, 55663, "The Legend of Heroes: Sen no Kiseki III"),
+    (1457510, 69471, "The Legend of Heroes: Sen no Kiseki IV -THE END OF SAGA-"),
+    (1457520, 10599, "The Legend of Heroes: Zero no Kiseki Kai"),
+    (1461920, 10598, "The Legend of Heroes: Ao no Kiseki KAI"),
+    (1811950, 94547, "The Legend of Heroes: Kuro no Kiseki"),
+    (1562940, 82480, "THE LEGEND OF HEROES: HAJIMARI NO KISEKI"),
+    (1732390, 6426, "Nayuta no Kiseki: KAI"),
+    (2113920, 115699, "The Legend of Heroes: Kuro no Kiseki II -CRIMSON SiN-"),
+    (1732330, 70939, "Ys IX -Monstrum NOX-"),
+    (3319980, 153294, "The Legend of Heroes: Kai no Kiseki -Farewell, O Zemuria-"),
+    (3447040, 156025, "Sora no Kiseki the 1st"),
+    (3821790, 118898, "Ys X: Proud Nordics"),
+    (1732340, 103815, "DEMON GAZE EXTRA"),
+    (1507720, 100918, "Märchen Forest"),
+]
+
+MANUAL_ALIAS_TARGETS: dict[str, tuple[int, ...]] = {
+    "ao no kiseki kai": (10598,),
+    "the legend of heroes ao no kiseki kai": (10598,),
+    "zero no kiseki kai": (10599,),
+    "the legend of heroes zero no kiseki kai": (10599,),
+    "marchen forest": (100918,),
 }
 
 OPTIONAL_ALIAS_COLUMNS = (
@@ -304,6 +344,16 @@ def main() -> None:
         if len(hltb_ids) > 1
     }
 
+    # 手工核实的亚洲版 Steam 商店条目优先于第三方汇总中的错配/冲突。
+    manual_mapping_records: list[tuple[int, int, str]] = []
+    for app_id, hltb_id, steam_name in MANUAL_STEAM_APPID_MAPPINGS:
+        if hltb_id not in records_by_id:
+            print(f"手工亚洲版映射跳过（HLTB ID 不在快照）：AppID {app_id} -> {hltb_id}")
+            continue
+        mapping_candidates[app_id] = {hltb_id}
+        conflicting_appids.discard(app_id)
+        manual_mapping_records.append((app_id, hltb_id, steam_name))
+
     appid_records: dict[int, tuple[int, str]] = {}
     for app_id, hltb_ids in mapping_candidates.items():
         if app_id in conflicting_appids:
@@ -316,9 +366,12 @@ def main() -> None:
     # 只有同一 HLTB ID 在离线库中存在、且当前标题逻辑不能直接命中的 Steam 英文名才作为别名。
     steamdb_aliases_added = 0
     steamdb_empty_names_skipped = 0
-    for app_id, hltb_id, steam_name in steamdb_rows:
-        if app_id in conflicting_appids:
+    for app_id, source_hltb_id, steam_name in steamdb_rows:
+        final_mapping = appid_records.get(app_id)
+        if not final_mapping:
             continue
+        # 用最终核实后的 AppID 映射决定名称别名目标，避免把亚洲版标题写到欧美版 HLTB 条目。
+        hltb_id = final_mapping[0]
         located = records_by_id.get(hltb_id)
         if not located:
             continue
@@ -343,6 +396,16 @@ def main() -> None:
         )
         if len(alias_index[normalized_alias]) > before:
             steamdb_aliases_added += 1
+
+    # 修复已确认被来源 AppID 错配污染的别名键；其余重复候选仍全部保留。
+    for normalized_alias, target_ids in MANUAL_ALIAS_TARGETS.items():
+        resolved: set[tuple[int, str, int]] = set()
+        for target_id in target_ids:
+            located = records_by_id.get(target_id)
+            if located:
+                resolved.add((target_id, located[0], parse_int(located[1][2])))
+        if normalized_alias and resolved:
+            alias_index[normalized_alias] = resolved
 
     args.output.mkdir(parents=True, exist_ok=True)
 
@@ -407,6 +470,11 @@ def main() -> None:
             {
                 "repository": "WuLinLee/steam-extension-all-in-one",
                 "manual_aliases_preserved": True,
+            },
+            {
+                "type": "manual_regional_steam_appid_mappings",
+                "verification": "Steam store product pages + local 2026-03-27 HLTB snapshot",
+                "records": len(manual_mapping_records),
             },
         ],
         "aliases": alias_entries,
@@ -473,6 +541,11 @@ def main() -> None:
                 "license": "MIT",
                 "source_rows": len(jcdoll_rows),
                 "appid_conflicts_with_steamdb": len(conflicting_appids),
+            },
+            {
+                "type": "manual_regional_steam_appid_mappings",
+                "verification": "Steam store product pages + local HLTB snapshot",
+                "records": len(manual_mapping_records),
             },
         ],
     }
