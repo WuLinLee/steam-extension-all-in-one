@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_DATE = "2026-03-27"
 APPID_SNAPSHOT_DATE = "2026-12-11"
 APPID_SHARD_COUNT = 17
+APPID_SCHEMA_VERSION = 2
 STEAMDB_ARCHIVE_SHA256 = "2451a93e0d481a8581460b91e923d8d84d4cb39f4f194577f406e713177306ea"
 BUCKETS = ["0-9", *list("abcdefghijklmnopqrstuvwxyz"), "other"]
 
@@ -345,23 +346,26 @@ def main() -> None:
     }
 
     # 手工核实的亚洲版 Steam 商店条目优先于第三方汇总中的错配/冲突。
+    # 即使 HLTB ID 不在本地时长快照，也保留映射供在线 API 的同组 AppID 重试使用。
     manual_mapping_records: list[tuple[int, int, str]] = []
     for app_id, hltb_id, steam_name in MANUAL_STEAM_APPID_MAPPINGS:
-        if hltb_id not in records_by_id:
-            print(f"手工亚洲版映射跳过（HLTB ID 不在快照）：AppID {app_id} -> {hltb_id}")
+        if app_id <= 0 or hltb_id <= 0:
             continue
         mapping_candidates[app_id] = {hltb_id}
         conflicting_appids.discard(app_id)
         manual_mapping_records.append((app_id, hltb_id, steam_name))
 
-    appid_records: dict[int, tuple[int, str]] = {}
+    # 保留所有来源一致的有效 AppID -> HLTB ID 关系。
+    # bucket 为 None 表示该 HLTB ID 不在本地时长快照，但仍可参与在线 API 关联查询。
+    appid_records: dict[int, tuple[int, str | None]] = {}
     for app_id, hltb_ids in mapping_candidates.items():
-        if app_id in conflicting_appids:
+        if app_id in conflicting_appids or len(hltb_ids) != 1:
             continue
         hltb_id = next(iter(hltb_ids))
+        if hltb_id <= 0:
+            continue
         located = records_by_id.get(hltb_id)
-        if located:
-            appid_records[app_id] = (hltb_id, located[0])
+        appid_records[app_id] = (hltb_id, located[0] if located else None)
 
     # 只有同一 HLTB ID 在离线库中存在、且当前标题逻辑不能直接命中的 Steam 英文名才作为别名。
     steamdb_aliases_added = 0
@@ -490,21 +494,47 @@ def main() -> None:
     print(f"SteamDB 新增英文别名：{steamdb_aliases_added:,} 条")
     print(f"SteamDB 空标准化名称跳过：{steamdb_empty_names_skipped:,} 条")
 
-    # 生成 AppID -> HLTB ID 离线索引。17 为质数，避免 AppID 多以 0 结尾时取模分布失衡。
+    # 按 HLTB ID 汇总所有来源一致的 Steam AppID，形成明确的多对一关系。
+    # 每条 AppID 记录额外保存同组其他 AppID，供在线 API 未命中时重试。
+    appids_by_hltb_id: dict[int, list[int]] = {}
+    for app_id, (hltb_id, _) in appid_records.items():
+        appids_by_hltb_id.setdefault(hltb_id, []).append(app_id)
+    for related_ids in appids_by_hltb_id.values():
+        related_ids.sort()
+
+    multi_appid_groups = {
+        hltb_id: app_ids
+        for hltb_id, app_ids in appids_by_hltb_id.items()
+        if len(app_ids) > 1
+    }
+    appids_in_multi_appid_groups = sum(
+        len(app_ids) for app_ids in multi_appid_groups.values()
+    )
+    online_only_mappings = sum(
+        1 for _, bucket in appid_records.values() if bucket is None
+    )
+
+    # 17 为质数，避免 AppID 多以 0 结尾时取模分布失衡。
     appid_shards: list[list[list[Any]]] = [
         [] for _ in range(APPID_SHARD_COUNT)
     ]
     for app_id, (hltb_id, bucket) in sorted(appid_records.items()):
-        appid_shards[app_id % APPID_SHARD_COUNT].append(
-            [app_id, hltb_id, bucket]
-        )
+        related_app_ids = [
+            candidate_id
+            for candidate_id in appids_by_hltb_id[hltb_id]
+            if candidate_id != app_id
+        ]
+        appid_record: list[Any] = [app_id, hltb_id, bucket]
+        if related_app_ids:
+            appid_record.append(related_app_ids)
+        appid_shards[app_id % APPID_SHARD_COUNT].append(appid_record)
 
     appid_total_bytes = 0
     appid_output_dir = args.output / "appids"
     appid_output_dir.mkdir(parents=True, exist_ok=True)
     for shard_index, records in enumerate(appid_shards):
         appid_payload = {
-            "v": 1,
+            "v": APPID_SCHEMA_VERSION,
             "snapshot": APPID_SNAPSHOT_DATE,
             "hltb_snapshot": SNAPSHOT_DATE,
             "count": len(records),
@@ -520,12 +550,17 @@ def main() -> None:
         appid_total_bytes += appid_file.stat().st_size
 
     appid_manifest = {
-        "v": 1,
+        "v": APPID_SCHEMA_VERSION,
         "snapshot": APPID_SNAPSHOT_DATE,
         "hltb_snapshot": SNAPSHOT_DATE,
         "count": len(appid_records),
         "shard_count": APPID_SHARD_COUNT,
         "sharding": f"steam_appid % {APPID_SHARD_COUNT}",
+        "record_schema": "[steam_appid, hltb_id, offline_title_shard_or_null, related_steam_appids?]",
+        "multi_appid_hltb_groups": len(multi_appid_groups),
+        "appids_in_multi_appid_groups": appids_in_multi_appid_groups,
+        "online_only_mappings": online_only_mappings,
+        "related_appid_order": "ascending_steam_appid",
         "sources": [
             {
                 "repository": "leinstay/steamdb",
@@ -554,7 +589,9 @@ def main() -> None:
         json.dumps(appid_manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
-    print(f"离线 AppID 映射：{len(appid_records):,} 条")
+    print(f"AppID 映射：{len(appid_records):,} 条")
+    print(f"共享 HLTB ID 的 AppID 组：{len(multi_appid_groups):,} 组，涉及 {appids_in_multi_appid_groups:,} 个 AppID")
+    print(f"仅在线映射（无本地时长快照）：{online_only_mappings:,} 条")
     print(f"AppID 分片总大小：{appid_total_bytes:,} bytes")
     print(f"AppID 来源冲突：{len(conflicting_appids):,} 个（已排除）")
 
