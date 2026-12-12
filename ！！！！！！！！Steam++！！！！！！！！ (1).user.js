@@ -847,12 +847,10 @@ steam-extension-all-in-one */
             if (staleHltbBtn && staleHltbBtn.parentElement !== container) {
                 staleHltbBtn.remove();
             }
-            hltbBtn = createButton('HLTB', 'https://howlongtobeat.com/', 'hltb-py-btn', '6px');
-            hltbBtn.dataset.ready = 'false';
-            hltbBtn.title = '正在查询 HLTB 游戏详情…';
-            hltbBtn.addEventListener('click', event => {
-                if (hltbBtn.dataset.ready !== 'true') event.preventDefault();
-            });
+            const fallbackName = getSteamSlugName() || '';
+            const fallbackUrl = 'https://www.google.com/search?q=' + encodeURIComponent('site:howlongtobeat.com/game/ ' + fallbackName);
+            hltbBtn = createButton('HLTB', fallbackUrl, 'hltb-py-btn', '6px');
+            hltbBtn.title = '正在查询 HLTB 游戏详情；查询失败时将通过搜索打开对应游戏';
             container.insertBefore(hltbBtn, steamdbBtn);
         } else {
             container.insertBefore(hltbBtn, steamdbBtn);
@@ -868,6 +866,9 @@ steam-extension-all-in-one */
         if (!hltbName) hltbName = getSteamSlugName();
 
         const cleanName = cleanHltbName(hltbName);
+        if (cleanName) {
+            hltbBtn.href = 'https://www.google.com/search?q=' + encodeURIComponent('site:howlongtobeat.com/game/ ' + cleanName);
+        }
         if (!cleanName) {
             hltbBtn.title = '没有取得可用的英文游戏名称';
             return;
@@ -881,7 +882,6 @@ steam-extension-all-in-one */
                 return;
             }
             hltbBtn.href = 'https://howlongtobeat.com/game/' + encodeURIComponent(gameId);
-            hltbBtn.dataset.ready = 'true';
             hltbBtn.title = '打开 HLTB 游戏详情';
             console.log('[合并] HLTB 游戏详情链接已更新');
         } catch (e) {
