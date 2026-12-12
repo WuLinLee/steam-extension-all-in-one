@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.13
+// @version      2.14
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -11,6 +11,8 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
+// @match        *://howlongtobeat.com/*
+// @match        *://www.howlongtobeat.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -868,6 +870,7 @@ steam-extension-all-in-one */
                 }
 
                 hltbBtn.title = '正在查询 HLTB 游戏详情…';
+                let fallbackSearchName = '';
                 try {
                     const details = await fetchAppDetails(appid);
                     let hltbName = details && details.type === 'dlc' && details.fullgame
@@ -876,6 +879,7 @@ steam-extension-all-in-one */
                     if (!hltbName) hltbName = getSteamSlugName();
                     const cleanName = cleanHltbName(hltbName);
                     if (!cleanName) throw new Error('没有取得可用的英文游戏名称');
+                    fallbackSearchName = cleanName;
 
                     const gameId = await searchHltbGameId(cleanName, appid);
                     if (!gameId) throw new Error('HLTB 没有找到名称完全匹配的游戏');
@@ -883,10 +887,16 @@ steam-extension-all-in-one */
                     hltbBtn.title = '已找到游戏详情：' + cleanName;
                     console.log('[合并] HLTB 点击查询成功：' + cleanName + ' / ' + gameId);
                 } catch (e) {
-                    resultTab.close();
-                    hltbBtn.title = 'HLTB 查询失败，点击可重试';
-                    console.warn('[合并] HLTB 点击查询失败：', e);
-                    alert('HLTB 查询失败：' + (e && e.message ? e.message : '未知错误') + '\n请稍后重试。');
+                    // 查询失败时回到 HLTB 首页，并将游戏名交给首页填入搜索框。
+                    const fallbackName = fallbackSearchName || cleanHltbName(getSteamSlugName() || '');
+                    if (fallbackName) {
+                        resultTab.location.href = 'https://howlongtobeat.com/#steampp-search=' + encodeURIComponent(fallbackName);
+                        hltbBtn.title = '已打开 HLTB 首页并填入搜索词，请点击搜索';
+                    } else {
+                        resultTab.location.href = 'https://howlongtobeat.com/';
+                        hltbBtn.title = '未能取得游戏名称，已打开 HLTB 首页';
+                    }
+                    console.warn('[合并] HLTB 自动匹配失败，转到首页搜索：', e);
                 }
             });
         }
@@ -895,6 +905,66 @@ steam-extension-all-in-one */
         document.addEventListener('DOMContentLoaded', main);
     } else {
         main();
+    }
+})();
+
+// HLTB 查询失败后的轻量兜底：把 Steam 传来的游戏名填入 HLTB 首页搜索框。
+// 不自动提交，用户确认名称后自行点击搜索。
+(function() {
+    'use strict';
+    if (!/^(www\\.)?howlongtobeat\\.com$/i.test(location.hostname)) return;
+    const prefix = '#steampp-search=';
+    if (!location.hash.startsWith(prefix)) return;
+
+    let searchName = '';
+    try {
+        searchName = decodeURIComponent(location.hash.slice(prefix.length)).trim();
+    } catch (e) {
+        searchName = location.hash.slice(prefix.length).trim();
+    }
+    if (!searchName) return;
+
+    const findSearchInput = () => {
+        const inputs = Array.from(document.querySelectorAll('input, [role="combobox"], [contenteditable="true"]'));
+        return inputs.find(el => {
+            const hint = [
+                el.getAttribute('placeholder'),
+                el.getAttribute('aria-label'),
+                el.getAttribute('name'),
+                el.getAttribute('data-testid')
+            ].join(' ').toLowerCase();
+            return /search|game name|游戏|搜索/.test(hint);
+        }) || inputs.find(el => el.matches('input[type="search"]'));
+    };
+
+    let filled = false;
+    const tryFill = () => {
+        if (filled) return true;
+        const input = findSearchInput();
+        if (!input) return false;
+
+        if (input.isContentEditable) {
+            input.textContent = searchName;
+            input.dispatchEvent(new InputEvent('input', { bubbles: true, data: searchName, inputType: 'insertText' }));
+        } else {
+            const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value');
+            if (descriptor && descriptor.set) descriptor.set.call(input, searchName);
+            else input.value = searchName;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        input.focus();
+        filled = true;
+        console.log('[Steam++ HLTB] 已将游戏名填入搜索框：' + searchName);
+        return true;
+    };
+
+    if (!tryFill()) {
+        const observer = new MutationObserver(() => {
+            if (tryFill()) observer.disconnect();
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+        setTimeout(() => observer.disconnect(), 15000);
     }
 })();
 
