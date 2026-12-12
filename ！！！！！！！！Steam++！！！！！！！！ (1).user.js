@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.12
+// @version      2.13
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -815,7 +815,6 @@ steam-extension-all-in-one */
         if (!appid) return;
 
         // 保持原来的购买区域和布局：按钮先显示，HLTB 查询在后台完成。
-        const detailsPromise = fetchAppDetails(appid);
         const targetElement = await waitForPurchaseArea();
         if (!targetElement) return;
 
@@ -847,10 +846,8 @@ steam-extension-all-in-one */
             if (staleHltbBtn && staleHltbBtn.parentElement !== container) {
                 staleHltbBtn.remove();
             }
-            const fallbackName = getSteamSlugName() || '';
-            const fallbackUrl = 'https://www.google.com/search?q=' + encodeURIComponent('site:howlongtobeat.com/game/ ' + fallbackName);
-            hltbBtn = createButton('HLTB', fallbackUrl, 'hltb-py-btn', '6px');
-            hltbBtn.title = '正在查询 HLTB 游戏详情；查询失败时将通过搜索打开对应游戏';
+            hltbBtn = createButton('HLTB', '#', 'hltb-py-btn', '6px');
+            hltbBtn.title = '点击后查询并打开 HLTB 游戏详情';
             container.insertBefore(hltbBtn, steamdbBtn);
         } else {
             container.insertBefore(hltbBtn, steamdbBtn);
@@ -859,34 +856,39 @@ steam-extension-all-in-one */
         hltbBtn.style.setProperty('visibility', 'visible', 'important');
         hltbBtn.style.setProperty('opacity', '1', 'important');
 
-        const details = await detailsPromise;
-        let hltbName = details && details.type === 'dlc' && details.fullgame
-            ? details.fullgame.name
-            : details && details.name;
-        if (!hltbName) hltbName = getSteamSlugName();
+        if (hltbBtn.dataset.clickBound !== 'true') {
+            hltbBtn.dataset.clickBound = 'true';
+            hltbBtn.addEventListener('click', async event => {
+                event.preventDefault();
+                // 必须在用户点击的同步阶段打开新标签，避免异步查询后被浏览器拦截弹窗。
+                const resultTab = window.open('about:blank', '_blank');
+                if (!resultTab) {
+                    alert('浏览器拦截了新标签页，请允许 Steam 商店页面打开弹窗后重试。');
+                    return;
+                }
 
-        const cleanName = cleanHltbName(hltbName);
-        if (cleanName) {
-            hltbBtn.href = 'https://www.google.com/search?q=' + encodeURIComponent('site:howlongtobeat.com/game/ ' + cleanName);
-        }
-        if (!cleanName) {
-            hltbBtn.title = '没有取得可用的英文游戏名称';
-            return;
-        }
+                hltbBtn.title = '正在查询 HLTB 游戏详情…';
+                try {
+                    const details = await fetchAppDetails(appid);
+                    let hltbName = details && details.type === 'dlc' && details.fullgame
+                        ? details.fullgame.name
+                        : details && details.name;
+                    if (!hltbName) hltbName = getSteamSlugName();
+                    const cleanName = cleanHltbName(hltbName);
+                    if (!cleanName) throw new Error('没有取得可用的英文游戏名称');
 
-        try {
-            const gameId = await searchHltbGameId(cleanName, appid);
-            if (!gameId) {
-                hltbBtn.title = 'HLTB 暂未找到精确匹配';
-                console.warn('[合并] HLTB 未找到精确匹配：' + cleanName);
-                return;
-            }
-            hltbBtn.href = 'https://howlongtobeat.com/game/' + encodeURIComponent(gameId);
-            hltbBtn.title = '打开 HLTB 游戏详情';
-            console.log('[合并] HLTB 游戏详情链接已更新');
-        } catch (e) {
-            hltbBtn.title = 'HLTB 查询失败，稍后可刷新重试';
-            console.warn('[合并] HLTB 查询失败：', e);
+                    const gameId = await searchHltbGameId(cleanName, appid);
+                    if (!gameId) throw new Error('HLTB 没有找到名称完全匹配的游戏');
+                    resultTab.location.href = 'https://howlongtobeat.com/game/' + encodeURIComponent(gameId);
+                    hltbBtn.title = '已找到游戏详情：' + cleanName;
+                    console.log('[合并] HLTB 点击查询成功：' + cleanName + ' / ' + gameId);
+                } catch (e) {
+                    resultTab.close();
+                    hltbBtn.title = 'HLTB 查询失败，点击可重试';
+                    console.warn('[合并] HLTB 点击查询失败：', e);
+                    alert('HLTB 查询失败：' + (e && e.message ? e.message : '未知错误') + '\n请稍后重试。');
+                }
+            });
         }
     }
     if (document.readyState === 'loading') {
