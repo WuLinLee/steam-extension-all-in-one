@@ -998,7 +998,7 @@ steam-extension-all-in-one */
     } else {
         main();
     }
-    // HLTB 搜索交由官网页面自己的前端和浏览器会话完成。
+    // HLTB 数据由 Steam AppID 映射接口提供；详情页由用户主动点击打开。
 })();
 
 
