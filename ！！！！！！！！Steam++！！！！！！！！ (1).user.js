@@ -11,8 +11,6 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
-// @match        *://howlongtobeat.com/*
-// @match        *://www.howlongtobeat.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -887,7 +885,7 @@ steam-extension-all-in-one */
                 } catch (e) { }
             }
 
-            for (const scriptUrl of scriptUrls.slice(0, 24)) {
+            for (const scriptUrl of scriptUrls.slice(0, 12)) {
                 try {
                     const script = await hltbRequest('GET', scriptUrl, null, {
                         'Accept': '*/*',
@@ -930,6 +928,7 @@ steam-extension-all-in-one */
 
         const paths = [...HLTB_SEARCH_PATHS];
         let lastError = null;
+        let hadSuccessfulRequest = false;
         let discovered = false;
 
         for (let pathIndex = 0; pathIndex < paths.length + 1; pathIndex++) {
@@ -947,6 +946,7 @@ steam-extension-all-in-one */
                 for (const query of uniqueQueries) {
                     try {
                         const results = await postHltbSearch(searchPath, auth, query);
+                        hadSuccessfulRequest = true;
                         if (results.length) {
                             const wanted = normalizeHltbName(cleaned);
                             return results
@@ -969,6 +969,7 @@ steam-extension-all-in-one */
                         // HLTB 凭证短时有效；请求失败后重新取凭证再试一次。
                         auth = await fetchHltbAuth(searchPath);
                         const retryResults = await postHltbSearch(searchPath, auth, query);
+                        hadSuccessfulRequest = true;
                         if (retryResults.length) return retryResults.filter(item => item && item.game_id);
                     }
                 }
@@ -977,7 +978,7 @@ steam-extension-all-in-one */
             }
         }
 
-        if (lastError && uniqueQueries.length) throw lastError;
+        if (lastError && !hadSuccessfulRequest && uniqueQueries.length) throw lastError;
         return [];
     }
 
@@ -1132,7 +1133,7 @@ steam-extension-all-in-one */
                 staleHltbBtn.remove();
             }
             hltbBtn = createButton('HLTB', '#', 'hltb-py-btn', '6px');
-            hltbBtn.title = '点击后查询并打开 HLTB 游戏详情';
+            hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 搜索结果';
             container.insertBefore(hltbBtn, steamdbBtn);
         } else {
             container.insertBefore(hltbBtn, steamdbBtn);
@@ -1182,91 +1183,6 @@ steam-extension-all-in-one */
     }
 })();
 
-// HLTB 查询失败后的轻量兜底：支持首次加载和后续 hashchange，把游戏名填入搜索框。
-// Steam 原生窗口先打开 HLTB 首页，查询失败后父页面再修改 hash；同文档 hash 导航不会重新执行脚本。
-(function() {
-    'use strict';
-    if (!/^(?:www\.)?howlongtobeat\.com$/i.test(location.hostname)) return;
-
-    const prefix = '#steampp-search=';
-    let activeName = '';
-    let observer = null;
-    let timeoutId = null;
-
-    const findSearchInput = () => {
-        const inputs = Array.from(document.querySelectorAll(
-            'input, [role="combobox"], [contenteditable="true"]'
-        ));
-        return inputs.find(el => {
-            const hint = [
-                el.getAttribute('placeholder'),
-                el.getAttribute('aria-label'),
-                el.getAttribute('name'),
-                el.getAttribute('data-testid')
-            ].join(' ').toLowerCase();
-            return /search|game name|游戏|搜索/.test(hint);
-        }) || inputs.find(el => el.matches('input[type="search"]'));
-    };
-
-    const stopWaiting = () => {
-        if (observer) observer.disconnect();
-        observer = null;
-        if (timeoutId) clearTimeout(timeoutId);
-        timeoutId = null;
-    };
-
-    const tryFill = () => {
-        if (!activeName) return false;
-        const input = findSearchInput();
-        if (!input) return false;
-
-        if (input.isContentEditable) {
-            input.textContent = activeName;
-            input.dispatchEvent(new InputEvent('input', {
-                bubbles: true, data: activeName, inputType: 'insertText'
-            }));
-        } else {
-            let proto = Object.getPrototypeOf(input);
-            let descriptor = null;
-            while (proto && !descriptor) {
-                descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
-                proto = Object.getPrototypeOf(proto);
-            }
-            if (descriptor && descriptor.set) descriptor.set.call(input, activeName);
-            else input.value = activeName;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        input.focus();
-        console.log('[Steam++ HLTB] 已将游戏名填入搜索框：' + activeName);
-        stopWaiting();
-        return true;
-    };
-
-    const handleSearchHash = () => {
-        if (!location.hash.startsWith(prefix)) return;
-        try {
-            activeName = decodeURIComponent(location.hash.slice(prefix.length)).trim();
-        } catch (e) {
-            activeName = location.hash.slice(prefix.length).trim();
-        }
-        if (!activeName) return;
-
-        stopWaiting();
-        if (tryFill()) return;
-
-        observer = new MutationObserver(() => {
-            if (tryFill()) stopWaiting();
-        });
-        observer.observe(document.documentElement, { childList: true, subtree: true });
-        timeoutId = setTimeout(stopWaiting, 20000);
-    };
-
-    // 首次打开时处理 URL 自带的 hash。
-    handleSearchHash();
-    // 更重要：父窗口在 HLTB 已加载后修改 hash 时，也必须重新处理。
-    window.addEventListener('hashchange', handleSearchHash);
-})();
 
 (function() {
     'use strict';
