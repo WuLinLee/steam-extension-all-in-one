@@ -1249,7 +1249,10 @@ steam-extension-all-in-one */
     } else {
         main();
     }
-})();(function() {
+})();
+
+
+(function() {
     'use strict';
     if (window.hasCortanaRun) return;
     window.hasCortanaRun = true;
