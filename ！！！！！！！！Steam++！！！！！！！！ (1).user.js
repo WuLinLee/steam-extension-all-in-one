@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.24
+// @version      2.25
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -715,7 +715,6 @@ steam-extension-all-in-one */
     }
     // HLTB 通过社区维护的 Steam AppID 映射接口查询；不依赖官网搜索 API。
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
-    const HLTB_HOME = HLTB_ORIGIN + '/';
 
     function escapeHltbHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
@@ -753,46 +752,75 @@ steam-extension-all-in-one */
                 return;
             }
 
-            GM_xmlhttpRequest({
-                method: 'GET',
-                url: 'https://hltbapi.codepotatoes.de/steam/' + encodeURIComponent(String(appid)),
-                headers: { 'Accept': 'application/json' },
-                timeout: 20000,
-                onload: response => {
-                    if (response.status === 404) {
-                        resolve(null);
-                        return;
-                    }
-                    if (response.status !== 200) {
-                        reject(new Error('映射接口返回 HTTP ' + response.status));
-                        return;
-                    }
+            const maxAttempts = 3;
+            const retryableStatuses = [400, 408, 429, 500, 502, 503, 504];
+            let attempts = 0;
 
-                    try {
-                        const data = JSON.parse(response.responseText || '{}');
-                        const hltbId = Number(data.hltbId);
-                        const title = String(data.title || '').trim();
-                        if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title) {
-                            throw new Error('接口返回的数据缺少有效的 HLTB 游戏 ID 或名称');
+            const request = () => {
+                attempts++;
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url: 'https://hltbapi.codepotatoes.de/steam/' + encodeURIComponent(String(appid)),
+                    headers: { 'Accept': 'application/json' },
+                    timeout: 20000,
+                    onload: response => {
+                        if (response.status === 404) {
+                            resolve(null);
+                            return;
+                        }
+                        if (response.status !== 200) {
+                            if (retryableStatuses.includes(response.status) && attempts < maxAttempts) {
+                                setTimeout(request, attempts * 1000);
+                                return;
+                            }
+                            const suffix = attempts > 1 ? '（已重试 ' + (attempts - 1) + ' 次）' : '';
+                            const message = response.status === 500
+                                ? '映射服务内部错误（HTTP 500）' + suffix + '。这不代表游戏没有 HLTB 数据。'
+                                : '映射接口返回 HTTP ' + response.status + suffix;
+                            reject(new Error(message));
+                            return;
                         }
 
-                        resolve({
-                            hltbId: hltbId,
-                            title: title,
-                            steamAppId: String(data.steamAppId || appid),
-                            imageUrl: safeHltbImageUrl(data.imageUrl),
-                            mainStory: data.mainStory,
-                            mainStoryWithExtras: data.mainStoryWithExtras,
-                            completionist: data.completionist,
-                            lastUpdatedAt: data.lastUpdatedAt || ''
-                        });
-                    } catch (e) {
-                        reject(new Error(e && e.message ? e.message : '无法解析映射接口的数据'));
+                        try {
+                            const data = JSON.parse(response.responseText || '{}');
+                            const hltbId = Number(data.hltbId);
+                            const title = String(data.title || '').trim();
+                            if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title) {
+                                throw new Error('接口返回的数据缺少有效的 HLTB 游戏 ID 或名称');
+                            }
+
+                            resolve({
+                                hltbId: hltbId,
+                                title: title,
+                                steamAppId: String(data.steamAppId || appid),
+                                imageUrl: safeHltbImageUrl(data.imageUrl),
+                                mainStory: data.mainStory,
+                                mainStoryWithExtras: data.mainStoryWithExtras,
+                                completionist: data.completionist,
+                                lastUpdatedAt: data.lastUpdatedAt || ''
+                            });
+                        } catch (e) {
+                            reject(new Error(e && e.message ? e.message : '无法解析映射接口的数据'));
+                        }
+                    },
+                    onerror: () => {
+                        if (attempts < maxAttempts) {
+                            setTimeout(request, attempts * 1000);
+                        } else {
+                            reject(new Error('连接 HLTB 映射接口失败（已重试 ' + (attempts - 1) + ' 次），请检查网络或稍后重试'));
+                        }
+                    },
+                    ontimeout: () => {
+                        if (attempts < maxAttempts) {
+                            setTimeout(request, attempts * 1000);
+                        } else {
+                            reject(new Error('HLTB 映射接口请求超时（已重试 ' + (attempts - 1) + ' 次）'));
+                        }
                     }
-                },
-                onerror: () => reject(new Error('连接 HLTB 映射接口失败，请检查网络或稍后重试')),
-                ontimeout: () => reject(new Error('HLTB 映射接口请求超时'))
-            });
+                });
+            };
+
+            request();
         });
     }
 
@@ -808,8 +836,7 @@ steam-extension-all-in-one */
             const message = state.error || '该 Steam AppID 暂未收录对应的 HLTB 游戏记录。';
             body = '<div class="notice' + (state.error ? ' error' : '') + '">' +
                 escapeHltbHtml(message) + '</div>' +
-                '<div class="actions"><button id="hltb-retry" type="button">重新查询</button>' +
-                '<a class="secondary" href="' + HLTB_HOME + '">打开 HLTB 官网</a></div>';
+                '<div class="actions"><button id="hltb-retry" type="button">重新查询</button></div>';
         } else if (state.game) {
             const game = state.game;
             const hltbId = Number(game.hltbId);
@@ -848,7 +875,7 @@ steam-extension-all-in-one */
             '.sub{color:#8f98a0;margin-bottom:22px}.notice{padding:18px;background:#202b36;border:1px solid #344452;border-radius:6px;color:#dce7ef}' +
             '.notice.error{border-color:#854a4a;color:#ffd1d1}.actions{display:flex;align-items:center;gap:12px;margin-top:16px}' +
             'button{border:0;border-radius:4px;background:#417a9b;color:#fff;padding:9px 16px;font-weight:700;cursor:pointer}' +
-            'button:hover{background:#5597bb}.secondary{color:#67c1f5;text-decoration:none}.game{display:flex;gap:20px;align-items:flex-start;background:#202b36;border:1px solid #344452;border-radius:7px;padding:18px}' +
+            'button:hover{background:#5597bb}.game{display:flex;gap:20px;align-items:flex-start;background:#202b36;border:1px solid #344452;border-radius:7px;padding:18px}' +
             '.cover{width:150px;max-width:32%;height:auto;object-fit:cover;border-radius:4px}.game-content{min-width:0;flex:1}' +
             '.game-title{display:inline-block;color:#67c1f5;font-size:21px;font-weight:700;text-decoration:none}.game-title:hover{color:#fff;text-decoration:underline}' +
             '.ids{margin-top:4px;color:#8f98a0;font-size:12px}.times{display:flex;gap:25px;flex-wrap:wrap;margin-top:20px}' +
@@ -859,9 +886,7 @@ steam-extension-all-in-one */
             '.footer a{color:#67c1f5}@media(max-width:560px){.wrap{padding:20px 14px}.game{gap:12px;padding:13px}.cover{width:105px}.times{gap:15px}.game-title{font-size:18px}}' +
             '</style></head><body><main class="wrap"><div class="brand">HowLongToBeat</div>' +
             '<div class="sub">Steam 游戏对应的 HLTB 通关时间 · ' + query + '</div>' +
-            '<section id="hltb-result">' + body + '</section>' +
-            '<div class="footer">数据由社区维护的 Steam AppID → HLTB 映射接口提供，并非 HLTB 官网搜索结果页。' +
-            ' · <a href="' + HLTB_HOME + '">访问 HLTB 官网</a></div></main></body></html>';
+            '<section id="hltb-result">' + body + '</section></main></body></html>';
 
         try {
             popup.document.open();
