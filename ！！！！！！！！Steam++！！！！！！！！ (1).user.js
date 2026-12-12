@@ -908,24 +908,21 @@ steam-extension-all-in-one */
     }
 })();
 
-// HLTB 查询失败后的轻量兜底：把 Steam 传来的游戏名填入 HLTB 首页搜索框。
-// 不自动提交，用户确认名称后自行点击搜索。
+// HLTB 查询失败后的轻量兜底：支持首次加载和后续 hashchange，把游戏名填入搜索框。
+// Steam 原生窗口先打开 HLTB 首页，查询失败后父页面再修改 hash；同文档 hash 导航不会重新执行脚本。
 (function() {
     'use strict';
-    if (!location.hostname.endsWith('howlongtobeat.com')) return;
-    const prefix = '#steampp-search=';
-    if (!location.hash.startsWith(prefix)) return;
+    if (!/^(?:www\\.)?howlongtobeat\\.com$/i.test(location.hostname)) return;
 
-    let searchName = '';
-    try {
-        searchName = decodeURIComponent(location.hash.slice(prefix.length)).trim();
-    } catch (e) {
-        searchName = location.hash.slice(prefix.length).trim();
-    }
-    if (!searchName) return;
+    const prefix = '#steampp-search=';
+    let activeName = '';
+    let observer = null;
+    let timeoutId = null;
 
     const findSearchInput = () => {
-        const inputs = Array.from(document.querySelectorAll('input, [role="combobox"], [contenteditable="true"]'));
+        const inputs = Array.from(document.querySelectorAll(
+            'input, [role="combobox"], [contenteditable="true"]'
+        ));
         return inputs.find(el => {
             const hint = [
                 el.getAttribute('placeholder'),
@@ -937,35 +934,64 @@ steam-extension-all-in-one */
         }) || inputs.find(el => el.matches('input[type="search"]'));
     };
 
-    let filled = false;
+    const stopWaiting = () => {
+        if (observer) observer.disconnect();
+        observer = null;
+        if (timeoutId) clearTimeout(timeoutId);
+        timeoutId = null;
+    };
+
     const tryFill = () => {
-        if (filled) return true;
+        if (!activeName) return false;
         const input = findSearchInput();
         if (!input) return false;
 
         if (input.isContentEditable) {
-            input.textContent = searchName;
-            input.dispatchEvent(new InputEvent('input', { bubbles: true, data: searchName, inputType: 'insertText' }));
+            input.textContent = activeName;
+            input.dispatchEvent(new InputEvent('input', {
+                bubbles: true, data: activeName, inputType: 'insertText'
+            }));
         } else {
-            const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value');
-            if (descriptor && descriptor.set) descriptor.set.call(input, searchName);
-            else input.value = searchName;
+            let proto = Object.getPrototypeOf(input);
+            let descriptor = null;
+            while (proto && !descriptor) {
+                descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+                proto = Object.getPrototypeOf(proto);
+            }
+            if (descriptor && descriptor.set) descriptor.set.call(input, activeName);
+            else input.value = activeName;
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         input.focus();
-        filled = true;
-        console.log('[Steam++ HLTB] 已将游戏名填入搜索框：' + searchName);
+        console.log('[Steam++ HLTB] 已将游戏名填入搜索框：' + activeName);
+        stopWaiting();
         return true;
     };
 
-    if (!tryFill()) {
-        const observer = new MutationObserver(() => {
-            if (tryFill()) observer.disconnect();
+    const handleSearchHash = () => {
+        if (!location.hash.startsWith(prefix)) return;
+        try {
+            activeName = decodeURIComponent(location.hash.slice(prefix.length)).trim();
+        } catch (e) {
+            activeName = location.hash.slice(prefix.length).trim();
+        }
+        if (!activeName) return;
+
+        stopWaiting();
+        if (tryFill()) return;
+
+        observer = new MutationObserver(() => {
+            if (tryFill()) stopWaiting();
         });
         observer.observe(document.documentElement, { childList: true, subtree: true });
-        setTimeout(() => observer.disconnect(), 15000);
-    }
+        timeoutId = setTimeout(stopWaiting, 20000);
+    };
+
+    // 首次打开时处理 URL 自带的 hash。
+    handleSearchHash();
+    // 更重要：父窗口在 HLTB 已加载后修改 hash 时，也必须重新处理。
+    window.addEventListener('hashchange', handleSearchHash);
 })();
 
 (function() {
