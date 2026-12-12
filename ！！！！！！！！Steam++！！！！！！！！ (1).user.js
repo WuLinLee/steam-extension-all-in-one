@@ -704,12 +704,6 @@ steam-extension-all-in-one */
             .replace(/\s+/g, ' ')
             .trim();
     }
-    function normalizeHltbName(value) {
-        return cleanHltbName(value).toLowerCase()
-            .replace(/[^\p{L}\p{N}]+/gu, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-    }
     function getSteamSlugName() {
         const match = location.pathname.match(/^\/app\/\d+\/([^/]+)/i);
         if (!match) return null;
@@ -887,7 +881,7 @@ steam-extension-all-in-one */
         const appid = getAppId();
         if (!appid) return;
 
-        // 保持原来的购买区域和布局：按钮先显示，HLTB 查询在后台完成。
+        // 保持原来的购买区域和按钮布局。
         const targetElement = await waitForPurchaseArea();
         if (!targetElement) return;
 
@@ -920,7 +914,7 @@ steam-extension-all-in-one */
                 staleHltbBtn.remove();
             }
             hltbBtn = createButton('HLTB', '#', 'hltb-py-btn', '6px');
-            hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 搜索结果';
+            hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 通关时间';
             container.insertBefore(hltbBtn, steamdbBtn);
         } else {
             container.insertBefore(hltbBtn, steamdbBtn);
@@ -928,7 +922,7 @@ steam-extension-all-in-one */
         hltbBtn.style.setProperty('display', 'inline-block', 'important');
         hltbBtn.style.setProperty('visibility', 'visible', 'important');
         hltbBtn.style.setProperty('opacity', '1', 'important');
-        hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 搜索结果';
+        hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 通关时间';
 
         if (hltbBtn.dataset.clickBound !== 'true') {
             hltbBtn.dataset.clickBound = 'true';
