@@ -1217,16 +1217,17 @@ steam-extension-all-in-one */
         main();
     }
     // 本脚本也匹配 HLTB 域名；在真正的 HLTB 页面上下文中执行站内搜索。
-    if (/^(?:www\\.)?howlongtobeat\\.com$/i.test(location.hostname)) {
+    if (/^(?:www\.)?howlongtobeat\.com$/i.test(location.hostname)) {
         const pageParams = new URLSearchParams(location.search);
         const requestedName = cleanHltbName(pageParams.get('steampp_hltb_search') || '');
         if (requestedName) {
+            // 先确认本脚本已在 HLTB 页面执行并启动搜索，再清除一次性参数。
+            runHltbPopupSearch(window, requestedName);
             pageParams.delete('steampp_hltb_search');
             const remainingQuery = pageParams.toString();
             const cleanUrl = location.pathname +
                 (remainingQuery ? '?' + remainingQuery : '') + location.hash;
             history.replaceState(null, document.title, cleanUrl);
-            runHltbPopupSearch(window, requestedName);
         }
     }
 })();
