@@ -20,6 +20,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_DATE = "2026-03-27"
+APPID_SNAPSHOT_DATE = "2026-12-11"
+APPID_SHARD_COUNT = 17
+STEAMDB_ARCHIVE_SHA256 = "2451a93e0d481a8581460b91e923d8d84d4cb39f4f194577f406e713177306ea"
 BUCKETS = ["0-9", *list("abcdefghijklmnopqrstuvwxyz"), "other"]
 
 REQUIRED_COLUMNS = {
@@ -101,6 +104,15 @@ def parse_aliases(row: dict[str, Any], game_id: int, canonical_name: str) -> lis
     return unique
 
 
+def simplify_alias(value: str) -> str:
+    normalized = normalize_alias(value)
+    return re.sub(
+        r"\s+(?:deluxe|ultimate|definitive|complete|enhanced|special|anniversary|goty|game of the year|remastered|remake|directors cut|collection|steam edition)(?: edition)?$",
+        "",
+        normalized,
+    ).strip()
+
+
 def parse_int(value: Any, default: int = 0) -> int:
     try:
         number = float(str(value or "").strip())
@@ -155,6 +167,18 @@ def main() -> None:
         default=ROOT / "data" / "hltb",
         help="JSON 分片输出目录，默认 data/hltb",
     )
+    parser.add_argument(
+        "--steamdb-extract",
+        type=Path,
+        default=ROOT / "steamdb_hltb_extract.jsonl",
+        help="可选的 SteamDB JSONL 提取文件，每行 [steam_appid, hltb_id, steam_name]",
+    )
+    parser.add_argument(
+        "--jcdoll-map",
+        type=Path,
+        default=ROOT / "data" / "hltb" / "appids-jcdoll.json",
+        help="MIT 映射来源 JSON，默认 data/hltb/appids-jcdoll.json",
+    )
     args = parser.parse_args()
 
     if not args.input.is_file():
@@ -167,7 +191,8 @@ def main() -> None:
     buckets: dict[str, list[list[Any]]] = {
         key: [] for key in BUCKETS
     }
-    alias_index: dict[str, list[list[Any]]] = {}
+    alias_index: dict[str, set[tuple[int, str, int]]] = {}
+    records_by_id: dict[int, tuple[str, list[Any]]] = {}
 
     with args.input.open("r", encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
@@ -224,15 +249,100 @@ def main() -> None:
                 aliases,
             ]
             buckets[bucket].append(record)
+            records_by_id[game_id] = (bucket, record)
 
             for alias in aliases:
                 normalized_alias = normalize_alias(alias)
-                alias_index.setdefault(normalized_alias, []).append([
-                    normalized_alias,
-                    game_id,
-                    bucket,
-                    release_year,
-                ])
+                # 纯中文/日文等名称标准化后为空，不能写入空索引键。
+                if normalized_alias:
+                    alias_index.setdefault(normalized_alias, set()).add(
+                        (game_id, bucket, release_year)
+                    )
+
+    # 先合并两份来源的 AppID 映射，并排除同一 AppID 指向不同 HLTB ID 的冲突。
+    steamdb_rows: list[tuple[int, int, str]] = []
+    if args.steamdb_extract.is_file():
+        with args.steamdb_extract.open("r", encoding="utf-8") as source_file:
+            for line_number, line in enumerate(source_file, 1):
+                if not line.strip():
+                    continue
+                try:
+                    item = json.loads(line)
+                    if not isinstance(item, list) or len(item) < 3:
+                        continue
+                    app_id = parse_int(item[0])
+                    hltb_id = parse_int(item[1])
+                    steam_name = str(item[2] or "").strip()
+                    if app_id > 0 and hltb_id > 0:
+                        steamdb_rows.append((app_id, hltb_id, steam_name))
+                except (json.JSONDecodeError, TypeError, ValueError):
+                    print(f"警告：跳过 SteamDB JSONL 第 {line_number} 行（格式无效）")
+    else:
+        print(f"未找到 SteamDB 提取文件，跳过 SteamDB 映射：{args.steamdb_extract}")
+
+    jcdoll_rows: list[tuple[int, int, str]] = []
+    if args.jcdoll_map.is_file():
+        try:
+            source_payload = json.loads(args.jcdoll_map.read_text(encoding="utf-8"))
+            for item in source_payload.get("records", []):
+                if isinstance(item, list) and len(item) >= 2:
+                    app_id = parse_int(item[0])
+                    hltb_id = parse_int(item[1])
+                    source_title = str(item[2] or "").strip() if len(item) > 2 else ""
+                    if app_id > 0 and hltb_id > 0:
+                        jcdoll_rows.append((app_id, hltb_id, source_title))
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+            print(f"警告：读取 MIT AppID 映射失败：{error}")
+    else:
+        print(f"未找到 MIT AppID 映射文件，跳过该来源：{args.jcdoll_map}")
+
+    mapping_candidates: dict[int, set[int]] = {}
+    for app_id, hltb_id, _ in [*steamdb_rows, *jcdoll_rows]:
+        mapping_candidates.setdefault(app_id, set()).add(hltb_id)
+    conflicting_appids = {
+        app_id for app_id, hltb_ids in mapping_candidates.items()
+        if len(hltb_ids) > 1
+    }
+
+    appid_records: dict[int, tuple[int, str]] = {}
+    for app_id, hltb_ids in mapping_candidates.items():
+        if app_id in conflicting_appids:
+            continue
+        hltb_id = next(iter(hltb_ids))
+        located = records_by_id.get(hltb_id)
+        if located:
+            appid_records[app_id] = (hltb_id, located[0])
+
+    # 只有同一 HLTB ID 在离线库中存在、且当前标题逻辑不能直接命中的 Steam 英文名才作为别名。
+    steamdb_aliases_added = 0
+    steamdb_empty_names_skipped = 0
+    for app_id, hltb_id, steam_name in steamdb_rows:
+        if app_id in conflicting_appids:
+            continue
+        located = records_by_id.get(hltb_id)
+        if not located:
+            continue
+        bucket, record = located
+        normalized_alias = normalize_alias(steam_name)
+        if not normalized_alias:
+            steamdb_empty_names_skipped += 1
+            continue
+        canonical = normalize_alias(str(record[1] or ""))
+        existing_aliases = {
+            normalize_alias(str(alias))
+            for alias in (record[8] if isinstance(record[8], list) else [])
+            if normalize_alias(str(alias))
+        }
+        if normalized_alias == canonical or simplify_alias(steam_name) == canonical:
+            continue
+        if normalized_alias in existing_aliases:
+            continue
+        before = len(alias_index.get(normalized_alias, set()))
+        alias_index.setdefault(normalized_alias, set()).add(
+            (hltb_id, bucket, parse_int(record[2]))
+        )
+        if len(alias_index[normalized_alias]) > before:
+            steamdb_aliases_added += 1
 
     args.output.mkdir(parents=True, exist_ok=True)
 
@@ -277,14 +387,28 @@ def main() -> None:
         )
 
     alias_entries = [
-        entry
+        [alias, game_id, bucket, release_year]
         for alias in sorted(alias_index)
-        for entry in sorted(alias_index[alias], key=lambda item: (item[1], item[2]))
+        for game_id, bucket, release_year in sorted(alias_index[alias])
+        if alias
     ]
     alias_payload = {
         "v": 1,
-        "snapshot": SNAPSHOT_DATE,
+        "snapshot": APPID_SNAPSHOT_DATE,
+        "hltb_snapshot": SNAPSHOT_DATE,
         "count": len(alias_entries),
+        "sources": [
+            {
+                "repository": "leinstay/steamdb",
+                "snapshot": APPID_SNAPSHOT_DATE,
+                "license": "GPL-3.0",
+                "field": "name",
+            },
+            {
+                "repository": "WuLinLee/steam-extension-all-in-one",
+                "manual_aliases_preserved": True,
+            },
+        ],
         "aliases": alias_entries,
     }
     alias_file = args.output / "aliases.json"
@@ -295,6 +419,71 @@ def main() -> None:
     ) + "\n"
     alias_file.write_text(alias_content, encoding="utf-8")
     print(f"英文别名：{len(alias_entries):,} 条（{alias_file}）")
+    print(f"SteamDB 新增英文别名：{steamdb_aliases_added:,} 条")
+    print(f"SteamDB 空标准化名称跳过：{steamdb_empty_names_skipped:,} 条")
+
+    # 生成 AppID -> HLTB ID 离线索引。17 为质数，避免 AppID 多以 0 结尾时取模分布失衡。
+    appid_shards: list[list[list[Any]]] = [
+        [] for _ in range(APPID_SHARD_COUNT)
+    ]
+    for app_id, (hltb_id, bucket) in sorted(appid_records.items()):
+        appid_shards[app_id % APPID_SHARD_COUNT].append(
+            [app_id, hltb_id, bucket]
+        )
+
+    appid_total_bytes = 0
+    appid_output_dir = args.output / "appids"
+    appid_output_dir.mkdir(parents=True, exist_ok=True)
+    for shard_index, records in enumerate(appid_shards):
+        appid_payload = {
+            "v": 1,
+            "snapshot": APPID_SNAPSHOT_DATE,
+            "hltb_snapshot": SNAPSHOT_DATE,
+            "count": len(records),
+            "records": records,
+        }
+        appid_content = json.dumps(
+            appid_payload,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ) + "\n"
+        appid_file = appid_output_dir / f"{shard_index:02d}.json"
+        appid_file.write_text(appid_content, encoding="utf-8")
+        appid_total_bytes += appid_file.stat().st_size
+
+    appid_manifest = {
+        "v": 1,
+        "snapshot": APPID_SNAPSHOT_DATE,
+        "hltb_snapshot": SNAPSHOT_DATE,
+        "count": len(appid_records),
+        "shard_count": APPID_SHARD_COUNT,
+        "sharding": f"steam_appid % {APPID_SHARD_COUNT}",
+        "sources": [
+            {
+                "repository": "leinstay/steamdb",
+                "snapshot": APPID_SNAPSHOT_DATE,
+                "license": "GPL-3.0",
+                "fields": ["steam_appid", "hltb_url"],
+                "archive_sha256": STEAMDB_ARCHIVE_SHA256,
+                "source_rows": len(steamdb_rows),
+            },
+            {
+                "repository": "jcdoll/hltb-millennium-plugin",
+                "file": "backend/game_ids.lua",
+                "license": "MIT",
+                "source_rows": len(jcdoll_rows),
+                "appid_conflicts_with_steamdb": len(conflicting_appids),
+            },
+        ],
+    }
+    appid_manifest_file = args.output / "appids.json"
+    appid_manifest_file.write_text(
+        json.dumps(appid_manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    print(f"离线 AppID 映射：{len(appid_records):,} 条")
+    print(f"AppID 分片总大小：{appid_total_bytes:,} bytes")
+    print(f"AppID 来源冲突：{len(conflicting_appids):,} 个（已排除）")
 
     oversized = [
         (bucket, size)

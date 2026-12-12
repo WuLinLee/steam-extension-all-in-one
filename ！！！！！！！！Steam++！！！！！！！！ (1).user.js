@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.33
+// @version      2.34
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -719,6 +719,10 @@ steam-extension-all-in-one */
 
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
     const HLTB_SNAPSHOT_DATE = '2026-03-27';
+    const HLTB_DATA_SNAPSHOT = '2026-12-11';
+    const HLTB_DATA_COMMIT = '10b206f4b06fff4fdc596b92ba47be6dd8dc3bca';
+    const HLTB_DATA_VERSION = HLTB_DATA_SNAPSHOT + '-' + HLTB_DATA_COMMIT.slice(0, 12);
+    const HLTB_APPID_SHARD_COUNT = 17;
     const HLTB_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
     const HLTB_CDN_HOSTS = ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net'];
     const HLTB_RECORD_INDEX = {
@@ -729,6 +733,8 @@ steam-extension-all-in-one */
 
     const hltbShardMemory = Object.create(null);
     const hltbShardPromises = Object.create(null);
+    const hltbAppIdShardMemory = Object.create(null);
+    const hltbAppIdShardPromises = Object.create(null);
 
     function escapeHltbHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
@@ -861,7 +867,9 @@ steam-extension-all-in-one */
     }
 
     function validateHltbShard(data) {
-        return !!data && data.v === 1 && Array.isArray(data.records)
+        return !!data && data.v === 1
+            && data.snapshot === HLTB_SNAPSHOT_DATE
+            && Array.isArray(data.records)
             && Number(data.count) === data.records.length;
     }
 
@@ -898,7 +906,8 @@ steam-extension-all-in-one */
     }
 
     async function downloadHltbShard(shardKey) {
-        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@main/data/hltb/'
+        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@'
+            + HLTB_DATA_COMMIT + '/data/hltb/'
             + encodeURIComponent(shardKey) + '.json';
         const errors = [];
         for (const host of HLTB_CDN_HOSTS) {
@@ -921,7 +930,7 @@ steam-extension-all-in-one */
         if (hltbShardPromises[shardKey]) return hltbShardPromises[shardKey];
 
         const loadPromise = (async () => {
-            const cacheKey = 'steampp_hltb_shard_v1_' + shardKey;
+            const cacheKey = 'steampp_hltb_' + HLTB_DATA_VERSION + '_shard_' + shardKey;
             const cacheTimeKey = cacheKey + '_time';
 
             try {
@@ -959,10 +968,143 @@ steam-extension-all-in-one */
     }
 
 
+    function validateHltbAppIdShard(data) {
+        return !!data && data.v === 1
+            && data.snapshot === HLTB_DATA_SNAPSHOT
+            && data.hltb_snapshot === HLTB_SNAPSHOT_DATE
+            && Array.isArray(data.records)
+            && Number(data.count) === data.records.length;
+    }
+
+    function requestHltbAppIdShardFromUrl(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest !== 'function') {
+                reject(new Error('当前脚本管理器不支持 GM_xmlhttpRequest'));
+                return;
+            }
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: url,
+                headers: { Accept: 'application/json' },
+                timeout: 25000,
+                onload: response => {
+                    if (!response || response.status !== 200) {
+                        reject(new Error('HTTP ' + (response ? response.status : '无响应')));
+                        return;
+                    }
+                    try {
+                        const data = JSON.parse(String(response.responseText || ''));
+                        if (!validateHltbAppIdShard(data)) {
+                            throw new Error('AppID 分片版本、快照或记录数量不正确');
+                        }
+                        resolve(data);
+                    } catch (error) {
+                        reject(new Error('HLTB AppID 分片解析失败：' + error.message));
+                    }
+                },
+                onerror: () => reject(new Error('AppID 分片网络/TLS 连接失败')),
+                ontimeout: () => reject(new Error('AppID 分片请求超时'))
+            });
+        });
+    }
+
+    async function downloadHltbAppIdShard(shardIndex) {
+        const shardName = String(shardIndex).padStart(2, '0');
+        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@'
+            + HLTB_DATA_COMMIT + '/data/hltb/appids/' + shardName + '.json';
+        const errors = [];
+        for (const host of HLTB_CDN_HOSTS) {
+            const url = host + relativePath;
+            try {
+                const data = await requestHltbAppIdShardFromUrl(url);
+                console.log('[Steam++ HLTB] 已加载 AppID ' + shardName + '.json：'
+                    + data.count + ' 条，来源 ' + host);
+                return data;
+            } catch (error) {
+                errors.push(host + '：' + (error && error.message ? error.message : '请求失败'));
+                console.warn('[Steam++ HLTB] AppID 分片读取失败，尝试备用 CDN：', url, error);
+            }
+        }
+        throw new Error('HLTB AppID 分片下载失败：' + errors.join('；'));
+    }
+
+    async function getHltbAppIdShard(shardIndex) {
+        const shardName = String(shardIndex).padStart(2, '0');
+        if (hltbAppIdShardMemory[shardName]) return hltbAppIdShardMemory[shardName];
+        if (hltbAppIdShardPromises[shardName]) return hltbAppIdShardPromises[shardName];
+
+        const loadPromise = (async () => {
+            const cacheKey = 'steampp_hltb_' + HLTB_DATA_VERSION + '_appids_' + shardName;
+            const cacheTimeKey = cacheKey + '_time';
+
+            try {
+                const cachedTime = Number(await GM_getValue(cacheTimeKey, 0));
+                const cachedText = await GM_getValue(cacheKey, '');
+                if (typeof cachedText === 'string' && cachedText.length > 0
+                    && Date.now() - cachedTime < HLTB_CACHE_TTL) {
+                    const cachedData = JSON.parse(cachedText);
+                    if (validateHltbAppIdShard(cachedData)) {
+                        hltbAppIdShardMemory[shardName] = cachedData;
+                        return cachedData;
+                    }
+                }
+            } catch (error) {
+                console.warn('[Steam++ HLTB] 本地 AppID ' + shardName + '.json 缓存不可用：', error);
+            }
+
+            const data = await downloadHltbAppIdShard(shardIndex);
+            hltbAppIdShardMemory[shardName] = data;
+            try {
+                await GM_setValue(cacheKey, JSON.stringify(data));
+                await GM_setValue(cacheTimeKey, Date.now());
+            } catch (error) {
+                console.warn('[Steam++ HLTB] AppID 分片无法写入本地缓存，本次仍可查询：', error);
+            }
+            return data;
+        })();
+
+        hltbAppIdShardPromises[shardName] = loadPromise;
+        try {
+            return await loadPromise;
+        } finally {
+            delete hltbAppIdShardPromises[shardName];
+        }
+    }
+
+    async function fetchHltbByLocalAppId(targetAppId) {
+        const steamAppId = String(targetAppId == null ? '' : targetAppId).trim();
+        if (!/^\d+$/.test(steamAppId)) return null;
+        const numericAppId = Number(steamAppId);
+        if (!Number.isSafeInteger(numericAppId) || numericAppId <= 0) return null;
+
+        const appIdShardIndex = numericAppId % HLTB_APPID_SHARD_COUNT;
+        const appIdShard = await getHltbAppIdShard(appIdShardIndex);
+        const mapping = appIdShard.records.find(entry =>
+            Array.isArray(entry) && Number(entry[0]) === numericAppId
+        );
+        if (!mapping) return null;
+
+        const hltbId = Number(mapping[1]);
+        const titleShardKey = String(mapping[2] || '');
+        if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !titleShardKey) return null;
+
+        const titleShard = await getHltbShard(titleShardKey);
+        const row = titleShard.records.find(record =>
+            Array.isArray(record) && Number(record[HLTB_RECORD_INDEX.id]) === hltbId
+        );
+        const candidate = rowToHltbCandidate(row, steamAppId);
+        if (!candidate) return null;
+        candidate.source = 'offline-steam-appid';
+        return candidate;
+    }
+
     let hltbAliasIndexPromise = null;
 
     function validateHltbAliasIndex(data) {
-        return !!data && data.v === 1 && Array.isArray(data.aliases)
+        return !!data && data.v === 1
+            && data.snapshot === HLTB_DATA_SNAPSHOT
+            && data.hltb_snapshot === HLTB_SNAPSHOT_DATE
+            && Array.isArray(data.aliases)
             && Number(data.count) === data.aliases.length;
     }
 
@@ -999,7 +1141,8 @@ steam-extension-all-in-one */
     }
 
     async function downloadHltbAliasIndex() {
-        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@main/data/hltb/aliases.json';
+        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@'
+            + HLTB_DATA_COMMIT + '/data/hltb/aliases.json';
         const errors = [];
         for (const host of HLTB_CDN_HOSTS) {
             const url = host + relativePath;
@@ -1017,7 +1160,30 @@ steam-extension-all-in-one */
 
     async function getHltbAliasIndex() {
         if (hltbAliasIndexPromise) return hltbAliasIndexPromise;
-        hltbAliasIndexPromise = downloadHltbAliasIndex().catch(error => {
+        hltbAliasIndexPromise = (async () => {
+            const cacheKey = 'steampp_hltb_' + HLTB_DATA_VERSION + '_aliases';
+            const cacheTimeKey = cacheKey + '_time';
+            try {
+                const cachedTime = Number(await GM_getValue(cacheTimeKey, 0));
+                const cachedText = await GM_getValue(cacheKey, '');
+                if (typeof cachedText === 'string' && cachedText.length > 0
+                    && Date.now() - cachedTime < HLTB_CACHE_TTL) {
+                    const cachedData = JSON.parse(cachedText);
+                    if (validateHltbAliasIndex(cachedData)) return cachedData;
+                }
+            } catch (error) {
+                console.warn('[Steam++ HLTB] 本地英文别名索引缓存不可用：', error);
+            }
+
+            const data = await downloadHltbAliasIndex();
+            try {
+                await GM_setValue(cacheKey, JSON.stringify(data));
+                await GM_setValue(cacheTimeKey, Date.now());
+            } catch (error) {
+                console.warn('[Steam++ HLTB] 英文别名索引无法写入本地缓存，本次仍可查询：', error);
+            }
+            return data;
+        })().catch(error => {
             hltbAliasIndexPromise = null;
             throw error;
         });
@@ -1450,7 +1616,24 @@ steam-extension-all-in-one */
                             return;
                         }
 
-                        console.info('[Steam++ HLTB] AppID 映射未命中，使用本地 JSON 分片：' + targetAppId);
+                        let localMappedGame = null;
+                        try {
+                            localMappedGame = await fetchHltbByLocalAppId(targetAppId);
+                        } catch (localMapError) {
+                            console.warn('[Steam++ HLTB] 本地 AppID 映射查询失败，继续使用标题匹配：', localMapError);
+                        }
+                        if (!resultWindow || resultWindow.closed) return;
+                        if (localMappedGame) {
+                            const yearMatch = String(releaseDate || '').match(/\b(19|20)\d{2}\b/);
+                            if (!localMappedGame.releaseYear && yearMatch) {
+                                localMappedGame.releaseYear = Number(yearMatch[0]);
+                            }
+                            renderHltbPopup(resultWindow, { query: displayName, game: localMappedGame });
+                            hltbBtn.title = 'HLTB：' + localMappedGame.title + '（本地 AppID）';
+                            return;
+                        }
+
+                        console.info('[Steam++ HLTB] 在线及本地 AppID 映射未命中，使用本地 JSON 分片：' + targetAppId);
                         const shardKey = getHltbShardKey(displayName);
                         hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + displayName;
 
