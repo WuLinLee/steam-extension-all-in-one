@@ -292,7 +292,7 @@ def main() -> None:
         alias_payload,
         ensure_ascii=False,
         separators=(",", ":"),
-    ) + "\\n"
+    ) + "\n"
     alias_file.write_text(alias_content, encoding="utf-8")
     print(f"英文别名：{len(alias_entries):,} 条（{alias_file}）")
 
