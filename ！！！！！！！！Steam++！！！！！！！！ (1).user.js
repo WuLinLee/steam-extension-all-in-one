@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.9
+// @version      2.10
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -20,6 +20,7 @@
 // @connect      bartervg.com
 // @connect      steampy.com
 // @connect      store.steampowered.com
+// @connect      howlongtobeat.com
 // @run-at       document-end
 // ==/UserScript==
 /*不会写代码没精力维护*/
@@ -703,6 +704,12 @@ steam-extension-all-in-one */
             .replace(/\s+/g, ' ')
             .trim();
     }
+    function normalizeHltbName(value) {
+        return cleanHltbName(value).toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
     function getSteamSlugName() {
         const match = location.pathname.match(/^\/app\/\d+\/([^/]+)/i);
         if (!match) return null;
@@ -711,6 +718,97 @@ steam-extension-all-in-one */
         } catch (e) {
             return match[1].replace(/_/g, ' ');
         }
+    }
+    function hltbRequest(method, url, body, headers) {
+        return new Promise((resolve, reject) => {
+            GM_xmlhttpRequest({
+                method,
+                url,
+                headers: headers || {},
+                data: body || null,
+                timeout: 12000,
+                onload: response => {
+                    if (response.status >= 200 && response.status < 300) {
+                        try {
+                            resolve(JSON.parse(response.responseText));
+                        } catch (e) {
+                            reject(new Error('HLTB 返回内容无法解析'));
+                        }
+                    } else {
+                        reject(new Error('HLTB HTTP ' + response.status));
+                    }
+                },
+                onerror: () => reject(new Error('HLTB 网络请求失败')),
+                ontimeout: () => reject(new Error('HLTB 请求超时'))
+            });
+        });
+    }
+    async function searchHltbGameId(title, appid) {
+        const cacheKey = 'hltb_game_id_' + appid;
+        const cached = GM_getValue(cacheKey, null);
+        if (cached && cached.id && cached.name === normalizeHltbName(title) &&
+            Date.now() - cached.time < 30 * 24 * 60 * 60 * 1000) {
+            return cached.id;
+        }
+
+        const auth = await hltbRequest(
+            'GET',
+            'https://howlongtobeat.com/api/search/site/init?t=' + Date.now(),
+            null,
+            { 'Accept': 'application/json', 'Referer': 'https://howlongtobeat.com/' }
+        );
+        if (!auth || !auth.token) throw new Error('HLTB 未返回搜索凭证');
+
+        const payload = {
+            searchType: 'games',
+            searchTerms: title.split(/\s+/).filter(Boolean),
+            searchPage: 1,
+            size: 20,
+            searchOptions: {
+                games: {
+                    userId: 0, platform: '', sortCategory: 'popular',
+                    rangeCategory: 'main', rangeTime: { min: 0, max: 0 },
+                    gameplay: { perspective: '', flow: '', genre: '', difficulty: '' },
+                    rangeYear: { min: '', max: '' }, modifier: ''
+                },
+                users: { sortCategory: 'postcount' },
+                lists: { sortCategory: 'follows' },
+                filter: '', sort: 0, randomizer: 0
+            },
+            useCache: true
+        };
+        const headers = {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Referer': 'https://howlongtobeat.com/',
+            'x-auth-token': auth.token
+        };
+        if (auth.hpKey && auth.hpVal) {
+            headers['x-hp-key'] = auth.hpKey;
+            headers['x-hp-val'] = auth.hpVal;
+            payload[auth.hpKey] = auth.hpVal;
+        }
+
+        const result = await hltbRequest(
+            'POST',
+            'https://howlongtobeat.com/api/search/site',
+            JSON.stringify(payload),
+            headers
+        );
+        const list = Array.isArray(result.data) ? result.data
+            : result.data && Array.isArray(result.data.data) ? result.data.data
+            : Array.isArray(result) ? result : [];
+        const wanted = normalizeHltbName(title);
+        const match = list.find(item =>
+            item && item.game_id &&
+            (normalizeHltbName(item.game_name) === wanted ||
+             normalizeHltbName(item.game_alias) === wanted)
+        );
+        if (!match) return null;
+
+        const gameId = String(match.game_id);
+        GM_setValue(cacheKey, { id: gameId, name: wanted, time: Date.now() });
+        return gameId;
     }
     async function main() {
         const appid = getAppId();
@@ -735,13 +833,10 @@ steam-extension-all-in-one */
         container.appendChild(steamdbBtn);
         targetElement.appendChild(container);
 
-        // HLTB 链接只在英文名称就绪后创建，不会出现中文标题抢跑。
         const details = await detailsPromise;
         let hltbName = details && details.type === 'dlc' && details.fullgame
             ? details.fullgame.name
             : details && details.name;
-
-        // appdetails 失败或没有可用名称时，使用 Steam 商店 URL 中的 slug 兜底。
         if (!hltbName) hltbName = getSteamSlugName();
 
         const cleanName = cleanHltbName(hltbName);
@@ -750,10 +845,19 @@ steam-extension-all-in-one */
             return;
         }
 
-        const hltbUrl = 'https://howlongtobeat.com/?q=' + encodeURIComponent(cleanName);
-        const hltbBtn = createButton('HLTB', hltbUrl, 'hltb-py-btn', '6px');
-        container.insertBefore(hltbBtn, steamdbBtn);
-        console.log('[合并] HLTB 和 SteamDB 按钮已插入到购买区域');
+        try {
+            const gameId = await searchHltbGameId(cleanName, appid);
+            if (!gameId) {
+                console.warn('[合并] HLTB 未找到精确匹配：' + cleanName);
+                return;
+            }
+            const hltbUrl = 'https://howlongtobeat.com/game/' + encodeURIComponent(gameId);
+            const hltbBtn = createButton('HLTB', hltbUrl, 'hltb-py-btn', '6px');
+            container.insertBefore(hltbBtn, steamdbBtn);
+            console.log('[合并] HLTB 游戏详情和 SteamDB 按钮已插入购买区域');
+        } catch (e) {
+            console.warn('[合并] HLTB 查询失败，不生成错误首页链接：', e);
+        }
     }
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', main);
