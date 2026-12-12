@@ -10,7 +10,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.6（也可在 Tampermonkey 中运行）
+### 脚本二：Steam++ 快捷版 v2.24（也可在 Tampermonkey 中运行）
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -43,14 +43,14 @@
 | 游戏详情页史低 | ✓ | ✓ |
 | 游戏进包次数标记 | ✓ | ✓ |
 | HLTB 自动查询及通关时长面板 | ✓ | — |
-| HLTB 搜索/查看快捷入口 | 面板内提供 | ✓ |
+| HLTB 通关时长查看 | 完整面板 | 原生弹窗 |
 | SteamDB 快捷入口 | — | ✓ |
 | SteamPy 代购/CDK 查价 | ✓ | ✓ |
 
 **怎么选：**
 
 - 想在 Steam 游戏页面直接看到主线、主线＋支线、完美通关和所有方式的平均时长，选**脚本一**。
-- 想在 Steam++ 中使用整合功能，并通过按钮跳转到 HLTB、SteamDB 查询，选**脚本二**。
+- 想在 Steam++ 中使用整合功能，并通过 HLTB 弹窗查看对应游戏的通关时长、进入 HLTB 详情页，以及使用 SteamDB 快捷入口，选**脚本二**。
 
 ## 功能介绍
 
@@ -81,7 +81,7 @@
 
 自动匹配时优先使用 Steam AppID，并结合发行年份区分同名游戏。匹配失败时，可以在面板中输入游戏名称重新搜索；清除按钮可以清理当前游戏的查询缓存并重新获取数据。对于 DLC，脚本会尝试使用对应本体游戏进行回退查询。
 
-脚本二不包含这套自动查询面板，只在游戏购买区域提供 **HLTB** 搜索快捷按钮，并提供 **SteamDB** 快捷按钮。
+脚本二不包含这套自动查询面板。游戏购买区域的 **HLTB** 按钮会在 Steam 原生弹窗中按 Steam AppID 查询对应的 HLTB 游戏记录，并显示主线、主线 + 额外内容和 100% 完成时长；点击游戏名称或详情按钮可进入 HLTB 官网对应页面。DLC 会尝试回退查询本体游戏。该功能使用社区维护的 Steam AppID → HLTB 映射接口，并非 HLTB 官方 API；暂未收录的游戏可能无法匹配。脚本二同时提供 **SteamDB** 快捷按钮。
 
 ### 4. PY 查价助手（SteamPy）
 
@@ -118,15 +118,16 @@
 
 ## 更新说明
 
-### 当前版本（2026-11-17）
+### 当前版本（2026-12-12）
 
 | 脚本 | 当前版本 | 适用方式 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.9** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.6** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.24** | Steam++ 脚本配置 / Tampermonkey |
 
 本次更新：
 
+- 脚本二升级至 2.24：HLTB 按钮改为按 Steam AppID 查询对应游戏的通关时长，并在 Steam 原生弹窗中展示；DLC 会尝试回退到本体游戏。数据来自社区维护的第三方映射接口。
 - 愿望单右上角改用 Steam Labs Deep Dive 使用的原版刷新 SVG 图标，点击后刷新中国区史低数据。
 - 愿望单史低请求增加超时处理，失败后可以重新尝试；修正折扣信息缺失时的显示。
 - 修复 SteamPy 商品页购买表单晚加载时可能漏掉查价的问题，并加强异常响应和无效购买链接处理。
