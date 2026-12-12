@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.31
+// @version      2.32
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -726,6 +726,11 @@ steam-extension-all-in-one */
         main: 4, extra: 5, completionist: 6, votes: 7
     };
 
+    // Steam 标题与 HLTB 正式英文标题不同的已核实别名；仅英文，不进行中文搜索。
+    const HLTB_ENGLISH_TITLE_ALIASES = Object.freeze({
+        '3447040': ['Trails in the Sky 1st Chapter']
+    });
+
     const hltbShardMemory = Object.create(null);
     const hltbShardPromises = Object.create(null);
 
@@ -851,6 +856,23 @@ steam-extension-all-in-one */
         const match = text.replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]/);
         if (!match) return 'other';
         return match[0] >= 'a' && match[0] <= 'z' ? match[0] : '0-9';
+    }
+
+    function getHltbLookupTitles(displayName, targetAppId) {
+        const titles = [];
+        const seen = new Set();
+        const candidates = [displayName].concat(
+            HLTB_ENGLISH_TITLE_ALIASES[String(targetAppId)] || []
+        );
+
+        candidates.forEach(title => {
+            const value = String(title || '').trim();
+            const normalized = normalizeHltbTitle(value);
+            if (!value || !normalized || seen.has(normalized)) return;
+            seen.add(normalized);
+            titles.push(value);
+        });
+        return titles;
     }
 
     function simplifyHltbTitle(value) {
@@ -1305,15 +1327,24 @@ steam-extension-all-in-one */
                         }
 
                         console.info('[Steam++ HLTB] AppID 映射未命中，使用本地 JSON 分片：' + targetAppId);
-                        const shardKey = getHltbShardKey(displayName);
-                        hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + displayName;
+                        const lookupTitles = getHltbLookupTitles(displayName, targetAppId);
+                        let result = { game: null, candidates: [], matchType: 'none' };
 
-                        const shard = await getHltbShard(shardKey);
-                        if (!resultWindow || resultWindow.closed) return;
+                        // 先按 Steam 英文标题搜索；未命中时再按已核实的其他英文正式标题搜索。
+                        for (const lookupTitle of lookupTitles) {
+                            const shardKey = getHltbShardKey(lookupTitle);
+                            hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + lookupTitle;
 
-                        const result = searchHltbInShard(
-                            displayName, targetAppId, releaseDate, shard.records
-                        );
+                            const shard = await getHltbShard(shardKey);
+                            if (!resultWindow || resultWindow.closed) return;
+
+                            result = searchHltbInShard(
+                                lookupTitle, targetAppId, releaseDate, shard.records
+                            );
+                            if (result.game || (result.candidates && result.candidates.length)) {
+                                break;
+                            }
+                        }
 
                         if (result.game) {
                             renderHltbPopup(resultWindow, { query: displayName, game: result.game });
