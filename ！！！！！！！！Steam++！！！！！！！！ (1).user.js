@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.18
+// @version      2.19
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -719,6 +719,8 @@ steam-extension-all-in-one */
             return match[1].replace(/_/g, ' ');
         }
     }
+    const HLTB_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
     function hltbRequest(method, url, body, headers) {
         return new Promise((resolve, reject) => {
             if (typeof GM_xmlhttpRequest !== 'function') {
@@ -728,7 +730,13 @@ steam-extension-all-in-one */
             GM_xmlhttpRequest({
                 method,
                 url,
-                headers: headers || {},
+                headers: {
+                    'User-Agent': HLTB_USER_AGENT,
+                    'Origin': HLTB_ORIGIN,
+                    'Referer': HLTB_HOME,
+                    'Accept': '*/*',
+                    ...(headers || {})
+                },
                 data: body || null,
                 timeout: 15000,
                 onload: response => {
@@ -767,7 +775,13 @@ steam-extension-all-in-one */
         try {
             data = JSON.parse(text);
         } catch (e) {
-            throw new Error('HLTB 认证响应不是有效 JSON');
+            const sample = String(text || '').trim().slice(0, 160).toLowerCase();
+            const looksLikeHtml = sample.startsWith('<!doctype') || sample.startsWith('<html') || sample.includes('<title');
+            const error = new Error(looksLikeHtml
+                ? 'HLTB 认证接口返回了网页而不是 JSON（请求可能被重定向或反爬拦截）'
+                : 'HLTB 认证接口返回了非 JSON 数据（接口响应格式可能已变化）');
+            error.code = 'HLTB_AUTH_NON_JSON';
+            throw error;
         }
         if (!data || typeof data !== 'object' || typeof data.token !== 'string' || !data.token) {
             throw new Error('HLTB 未返回有效搜索凭证');
@@ -926,21 +940,13 @@ steam-extension-all-in-one */
         if (words.length >= 3) queries.push(words.slice(0, -1).join(' '));
         const uniqueQueries = [...new Set(queries.filter(Boolean))];
 
-        const paths = [...HLTB_SEARCH_PATHS];
+        // 优先从 HLTB 当前首页脚本中发现真实搜索接口，再尝试兼容旧接口。
+        const dynamicPath = await discoverHltbSearchPath();
+        const paths = [...new Set([dynamicPath, ...HLTB_SEARCH_PATHS].filter(Boolean))];
         let lastError = null;
         let hadSuccessfulRequest = false;
-        let discovered = false;
 
-        for (let pathIndex = 0; pathIndex < paths.length + 1; pathIndex++) {
-            let searchPath = paths[pathIndex];
-            if (!searchPath) {
-                if (discovered) break;
-                discovered = true;
-                const dynamicPath = await discoverHltbSearchPath();
-                if (!dynamicPath || paths.includes(dynamicPath)) break;
-                searchPath = dynamicPath;
-            }
-
+        for (const searchPath of paths) {
             try {
                 let auth = await fetchHltbAuth(searchPath);
                 let pathHadSuccessfulRequest = false;
@@ -968,17 +974,25 @@ steam-extension-all-in-one */
                         }
                     } catch (e) {
                         lastError = e;
-                        // HLTB 凭证短时有效；请求失败后重新取凭证再试一次。
-                        auth = await fetchHltbAuth(searchPath);
-                        const retryResults = await postHltbSearch(searchPath, auth, query);
-                        hadSuccessfulRequest = true;
-                        pathHadSuccessfulRequest = true;
-                        if (retryResults.length) return retryResults.filter(item => item && item.game_id);
+                        // 搜索请求失败时只刷新一次认证凭证，不无限重试。
+                        try {
+                            auth = await fetchHltbAuth(searchPath);
+                            const retryResults = await postHltbSearch(searchPath, auth, query);
+                            hadSuccessfulRequest = true;
+                            pathHadSuccessfulRequest = true;
+                            if (retryResults.length) return retryResults.filter(item => item && item.game_id);
+                        } catch (retryError) {
+                            lastError = retryError;
+                            if (retryError.code === 'HLTB_AUTH_NON_JSON') throw retryError;
+                            break;
+                        }
                     }
                 }
                 if (pathHadSuccessfulRequest) return [];
             } catch (e) {
                 lastError = e;
+                // 200 却返回 HTML/非 JSON 通常不是接口路径错误；继续试旧路径只会浪费时间。
+                if (e && e.code === 'HLTB_AUTH_NON_JSON') throw e;
             }
         }
 
