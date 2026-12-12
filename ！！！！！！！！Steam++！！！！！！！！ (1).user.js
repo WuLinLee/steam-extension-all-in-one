@@ -882,8 +882,7 @@ steam-extension-all-in-one */
             '.times div{display:flex;flex-direction:column;gap:3px}.times span{font-size:12px;color:#8f98a0}.times strong{font-size:15px;color:#e5edf5}' +
             '.detail-link{display:inline-block;margin-top:20px;padding:8px 13px;border-radius:4px;background:#417a9b;color:#fff;text-decoration:none;font-weight:700}' +
             '.detail-link:hover{background:#5597bb}.updated{margin-top:12px;color:#77838f;font-size:11px}' +
-            '.footer{margin-top:22px;padding-top:14px;border-top:1px solid #2b3540;color:#77838f;font-size:12px}' +
-            '.footer a{color:#67c1f5}@media(max-width:560px){.wrap{padding:20px 14px}.game{gap:12px;padding:13px}.cover{width:105px}.times{gap:15px}.game-title{font-size:18px}}' +
+            '@media(max-width:560px){.wrap{padding:20px 14px}.game{gap:12px;padding:13px}.cover{width:105px}.times{gap:15px}.game-title{font-size:18px}}' +
             '</style></head><body><main class="wrap"><div class="brand">HowLongToBeat</div>' +
             '<div class="sub">Steam 游戏对应的 HLTB 通关时间 · ' + query + '</div>' +
             '<section id="hltb-result">' + body + '</section></main></body></html>';
