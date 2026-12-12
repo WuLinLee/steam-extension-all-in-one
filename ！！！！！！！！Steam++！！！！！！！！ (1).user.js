@@ -697,14 +697,14 @@ steam-extension-all-in-one */
 
     function cleanHltbName(value) {
         return String(value || '')
-            .replace(/[’']s\\b/gi, '')
+            .replace(/[’']s\b/gi, '')
             .replace(/[™®©]/g, '')
             .replace(/[-:_]/g, ' ')
-            .replace(/\\s+/g, ' ')
+            .replace(/\s+/g, ' ')
             .trim();
     }
     function getSteamSlugName() {
-        const match = location.pathname.match(/^\\/app\\/\\d+\\/([^/]+)/i);
+        const match = location.pathname.match(/^\/app\/\d+\/([^/]+)/i);
         if (!match) return null;
         try {
             return decodeURIComponent(match[1]).replace(/_/g, ' ');
@@ -732,7 +732,7 @@ steam-extension-all-in-one */
 
         const cleanName = cleanHltbName(hltbName);
         const hltbUrl = cleanName
-            ? `https://howlongtobeat.com/?q=${encodeURIComponent(cleanName)}`
+            ? 'https://howlongtobeat.com/?q=' + encodeURIComponent(cleanName)
             : null;
 
         const container = document.createElement('div');
@@ -741,7 +741,7 @@ steam-extension-all-in-one */
             container.appendChild(createButton('HLTB', hltbUrl, 'hltb-py-btn', '6px'));
         }
 
-        const steamdbBtn = createButton('SteamDB', `https://steamdb.info/app/${appid}/`, 'steamdb-py-btn', '0');
+        const steamdbBtn = createButton('SteamDB', 'https://steamdb.info/app/' + appid + '/', 'steamdb-py-btn', '0');
         container.appendChild(steamdbBtn);
 
         targetElement.appendChild(container);
