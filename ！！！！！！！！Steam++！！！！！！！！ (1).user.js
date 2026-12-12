@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.11
+// @version      2.12
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -840,8 +840,13 @@ steam-extension-all-in-one */
             container.appendChild(steamdbBtn);
         }
 
-        let hltbBtn = document.getElementById('hltb-py-btn');
+        // HLTB 按钮必须独立于 API 成败创建；避免旧节点或站点 CSS 导致按钮消失。
+        let hltbBtn = container.querySelector('#hltb-py-btn');
+        const staleHltbBtn = document.getElementById('hltb-py-btn');
         if (!hltbBtn) {
+            if (staleHltbBtn && staleHltbBtn.parentElement !== container) {
+                staleHltbBtn.remove();
+            }
             hltbBtn = createButton('HLTB', 'https://howlongtobeat.com/', 'hltb-py-btn', '6px');
             hltbBtn.dataset.ready = 'false';
             hltbBtn.title = '正在查询 HLTB 游戏详情…';
@@ -849,9 +854,12 @@ steam-extension-all-in-one */
                 if (hltbBtn.dataset.ready !== 'true') event.preventDefault();
             });
             container.insertBefore(hltbBtn, steamdbBtn);
-        } else if (hltbBtn.parentElement !== container) {
+        } else {
             container.insertBefore(hltbBtn, steamdbBtn);
         }
+        hltbBtn.style.setProperty('display', 'inline-block', 'important');
+        hltbBtn.style.setProperty('visibility', 'visible', 'important');
+        hltbBtn.style.setProperty('opacity', '1', 'important');
 
         const details = await detailsPromise;
         let hltbName = details && details.type === 'dlc' && details.fullgame
