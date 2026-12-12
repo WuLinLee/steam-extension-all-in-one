@@ -34,6 +34,72 @@ REQUIRED_COLUMNS = {
     "all_styles_polled",
 }
 
+# HLTB 快照 CSV 没有导出 game_alias 字段时，保留已核实的英文别名。
+# key 为 HLTB ID；别名同时写入对应游戏记录和 aliases.json 查询索引。
+MANUAL_ALIASES_BY_ID: dict[int, list[str]] = {
+    156025: ["Sora no Kiseki the 1st"],
+}
+
+OPTIONAL_ALIAS_COLUMNS = (
+    "game_alias",
+    "game_aliases",
+    "aliases",
+    "alternative_names",
+    "alt_names",
+)
+
+
+def normalize_alias(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", str(value or ""))
+    normalized = "".join(
+        char for char in normalized
+        if unicodedata.category(char) != "Mn"
+    )
+    normalized = re.sub(r"[™®©]", "", normalized)
+    normalized = re.sub(r"[’'\x60]", "", normalized)
+    normalized = normalized.replace("&", " and ").lower()
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+    return re.sub(r"\\s+", " ", normalized).strip()
+
+
+def parse_aliases(row: dict[str, Any], game_id: int, canonical_name: str) -> list[str]:
+    values: list[str] = []
+    for column in OPTIONAL_ALIAS_COLUMNS:
+        raw = str(row.get(column) or "").strip()
+        if not raw:
+            continue
+        parsed: Any = None
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = None
+        if isinstance(parsed, list):
+            values.extend(str(item).strip() for item in parsed if str(item).strip())
+        elif parsed is not None:
+            values.append(str(parsed).strip())
+        elif any(separator in raw for separator in (";", "|", "\\n")):
+            values.extend(
+                part.strip()
+                for part in re.split(r"[;|\\n]+", raw)
+                if part.strip()
+            )
+        else:
+            values.append(raw)
+
+    values.extend(MANUAL_ALIASES_BY_ID.get(game_id, []))
+    canonical = normalize_alias(canonical_name)
+    unique: list[str] = []
+    seen = {canonical} if canonical else set()
+    for value in values:
+        normalized = normalize_alias(value)
+        # 离线库只收录可用于英文标题匹配的 ASCII 名称/罗马音。
+        if not normalized or normalized in seen:
+            continue
+        seen.add(normalized)
+        unique.append(value.strip())
+    return unique
+
 
 def parse_int(value: Any, default: int = 0) -> int:
     try:
@@ -101,6 +167,7 @@ def main() -> None:
     buckets: dict[str, list[list[Any]]] = {
         key: [] for key in BUCKETS
     }
+    alias_index: dict[str, list[list[Any]]] = {}
 
     with args.input.open("r", encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
@@ -140,8 +207,11 @@ def main() -> None:
                 0, parse_int(row.get("all_styles_polled"))
             )
 
+            aliases = parse_aliases(row, game_id, name)
+            bucket = get_bucket(name)
+
             # 数组字段顺序必须与脚本中的 HLTB_RECORD_INDEX 一致：
-            # [id, name, year, pc, main, extra, completionist, votes]
+            # [id, name, year, pc, main, extra, completionist, votes, aliases]
             record = [
                 game_id,
                 name,
@@ -151,8 +221,18 @@ def main() -> None:
                 main_extra,
                 completionist,
                 all_styles_polled,
+                aliases,
             ]
-            buckets[get_bucket(name)].append(record)
+            buckets[bucket].append(record)
+
+            for alias in aliases:
+                normalized_alias = normalize_alias(alias)
+                alias_index.setdefault(normalized_alias, []).append([
+                    normalized_alias,
+                    game_id,
+                    bucket,
+                    release_year,
+                ])
 
     args.output.mkdir(parents=True, exist_ok=True)
 
@@ -195,6 +275,26 @@ def main() -> None:
             f"  {bucket:>5}.json  "
             f"{count:>6,} 条  {byte_size:>9,} bytes"
         )
+
+    alias_entries = [
+        entry
+        for alias in sorted(alias_index)
+        for entry in sorted(alias_index[alias], key=lambda item: (item[1], item[2]))
+    ]
+    alias_payload = {
+        "v": 1,
+        "snapshot": SNAPSHOT_DATE,
+        "count": len(alias_entries),
+        "aliases": alias_entries,
+    }
+    alias_file = args.output / "aliases.json"
+    alias_content = json.dumps(
+        alias_payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ) + "\\n"
+    alias_file.write_text(alias_content, encoding="utf-8")
+    print(f"英文别名：{len(alias_entries):,} 条（{alias_file}）")
 
     oversized = [
         (bucket, size)
