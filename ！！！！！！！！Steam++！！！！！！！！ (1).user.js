@@ -777,10 +777,23 @@ steam-extension-all-in-one */
                             const data = JSON.parse(response.responseText || '{}');
                             const hltbId = Number(data && data.hltbId);
                             const title = String(data && data.title || '').trim();
-                            if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title) {
+                            const returnedAppId = String(data && data.steamAppId || steamAppId);
+                            if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title ||
+                                returnedAppId !== steamAppId) {
                                 finish(null);
                                 return;
                             }
+
+                            const imageValue = String(data.imageUrl || '');
+                            let imageUrl = '';
+                            try {
+                                const parsedImageUrl = new URL(imageValue);
+                                if (parsedImageUrl.protocol === 'https:' &&
+                                    (parsedImageUrl.hostname === 'howlongtobeat.com' ||
+                                     parsedImageUrl.hostname === 'www.howlongtobeat.com')) {
+                                    imageUrl = parsedImageUrl.href;
+                                }
+                            } catch (error) { }
 
                             const mainStory = parseHours(data.mainStory);
                             const mainStoryWithExtras = parseHours(data.mainStoryWithExtras);
@@ -794,8 +807,8 @@ steam-extension-all-in-one */
                             finish({
                                 hltbId: hltbId,
                                 title: title,
-                                steamAppId: String(data.steamAppId || steamAppId),
-                                imageUrl: String(data.imageUrl || ''),
+                                steamAppId: returnedAppId,
+                                imageUrl: imageUrl,
                                 mainStory: mainStory,
                                 mainStoryWithExtras: mainStoryWithExtras,
                                 completionist: completionist,
