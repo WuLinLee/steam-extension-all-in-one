@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.34
+// @version      2.35
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -720,7 +720,7 @@ steam-extension-all-in-one */
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
     const HLTB_SNAPSHOT_DATE = '2026-03-27';
     const HLTB_DATA_SNAPSHOT = '2026-12-11';
-    const HLTB_DATA_COMMIT = '10b206f4b06fff4fdc596b92ba47be6dd8dc3bca';
+    const HLTB_DATA_COMMIT = 'e54d9be9bc732e8c7b999cafdf4e9082953d051f';
     const HLTB_DATA_VERSION = HLTB_DATA_SNAPSHOT + '-' + HLTB_DATA_COMMIT.slice(0, 12);
     const HLTB_APPID_SHARD_COUNT = 17;
     const HLTB_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
