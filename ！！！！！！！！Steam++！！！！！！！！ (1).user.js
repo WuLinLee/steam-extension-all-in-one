@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.19
+// @version      2.20
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -11,6 +11,8 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
+// @match        *://howlongtobeat.com/*
+// @match        *://www.howlongtobeat.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -719,44 +721,47 @@ steam-extension-all-in-one */
             return match[1].replace(/_/g, ' ');
         }
     }
-    const HLTB_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    // HLTB 会对部分非浏览器请求返回 HTML 验证页。请求改为在 HLTB 页面内
+    // 通过 CEF 的同源 fetch 发出，让 Steam 原生浏览器使用真实网络栈和指纹。
+    async function hltbRequest(method, url, body, headers) {
+        const target = new URL(url, HLTB_ORIGIN);
+        if (target.origin !== HLTB_ORIGIN) {
+            throw new Error('已阻止非 HLTB 同源请求');
+        }
 
-    function hltbRequest(method, url, body, headers) {
-        return new Promise((resolve, reject) => {
-            if (typeof GM_xmlhttpRequest !== 'function') {
-                reject(new Error('Steam++ 的跨域请求接口不可用'));
-                return;
-            }
-            GM_xmlhttpRequest({
+        let response;
+        try {
+            response = await window.fetch(target.href, {
                 method,
-                url,
-                headers: {
-                    'User-Agent': HLTB_USER_AGENT,
-                    'Origin': HLTB_ORIGIN,
-                    'Referer': HLTB_HOME,
-                    'Accept': '*/*',
-                    ...(headers || {})
-                },
-                data: body || null,
-                timeout: 15000,
-                onload: response => {
-                    const status = Number(response.status) || 0;
-                    if (status >= 200 && status < 300) {
-                        resolve({
-                            status,
-                            text: response.responseText || '',
-                            headers: response.responseHeaders || ''
-                        });
-                    } else {
-                        const error = new Error('HLTB HTTP ' + status);
-                        error.status = status;
-                        reject(error);
-                    }
-                },
-                onerror: () => reject(new Error('HLTB 网络请求失败')),
-                ontimeout: () => reject(new Error('HLTB 请求超时'))
+                headers: headers || {},
+                body: body || undefined,
+                credentials: 'same-origin',
+                mode: 'same-origin',
+                cache: 'no-store',
+                redirect: 'follow',
+                referrer: HLTB_HOME,
+                referrerPolicy: 'strict-origin-when-cross-origin'
             });
-        });
+        } catch (e) {
+            const error = new Error('HLTB 浏览器请求失败：' + (e && e.message ? e.message : '网络错误'));
+            error.cause = e;
+            throw error;
+        }
+
+        const text = await response.text();
+        if (!response.ok) {
+            const error = new Error('HLTB HTTP ' + response.status);
+            error.status = response.status;
+            error.responseText = text.slice(0, 300);
+            error.finalUrl = response.url;
+            throw error;
+        }
+        return {
+            status: response.status,
+            text,
+            headers: response.headers,
+            finalUrl: response.url
+        };
     }
 
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
@@ -770,16 +775,24 @@ steam-extension-all-in-one */
         '/api/s'
     ];
 
-    function parseHltbAuth(text) {
+    function parseHltbAuth(response) {
+        const text = String(response && response.text || '').replace(/^\uFEFF/, '').trim();
         let data;
         try {
             data = JSON.parse(text);
         } catch (e) {
-            const sample = String(text || '').trim().slice(0, 160).toLowerCase();
-            const looksLikeHtml = sample.startsWith('<!doctype') || sample.startsWith('<html') || sample.includes('<title');
-            const error = new Error(looksLikeHtml
-                ? 'HLTB 认证接口返回了网页而不是 JSON（请求可能被重定向或反爬拦截）'
-                : 'HLTB 认证接口返回了非 JSON 数据（接口响应格式可能已变化）');
+            const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+            const pageTitle = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim().slice(0, 100) : '';
+            const contentType = response && response.headers && response.headers.get
+                ? response.headers.get('content-type') || ''
+                : '';
+            const error = new Error(
+                'HLTB 认证接口没有返回 JSON' +
+                (response && response.status ? '（HTTP ' + response.status + '）' : '') +
+                (contentType ? '；类型=' + contentType : '') +
+                (pageTitle ? '；页面=' + pageTitle : '') +
+                (response && response.finalUrl ? '；地址=' + response.finalUrl : '')
+            );
             error.code = 'HLTB_AUTH_NON_JSON';
             throw error;
         }
@@ -804,12 +817,10 @@ steam-extension-all-in-one */
             HLTB_ORIGIN + searchPath + '/init?t=' + Date.now(),
             null,
             {
-                'Accept': '*/*',
-                'Origin': HLTB_ORIGIN,
-                'Referer': HLTB_HOME
+                'Accept': 'application/json'
             }
         );
-        return parseHltbAuth(response.text);
+        return parseHltbAuth(response);
     }
 
     function buildHltbSearchBody(title, auth) {
@@ -824,7 +835,7 @@ steam-extension-all-in-one */
                     platform: '',
                     sortCategory: 'popular',
                     rangeCategory: 'main',
-                    rangeTime: { min: 0, max: 0 },
+                    rangeTime: { min: null, max: null },
                     gameplay: {
                         perspective: '',
                         flow: '',
@@ -862,10 +873,8 @@ steam-extension-all-in-one */
 
     async function postHltbSearch(searchPath, auth, title) {
         const headers = {
-            'Accept': '*/*',
+            'Accept': 'application/json',
             'Content-Type': 'application/json',
-            'Origin': HLTB_ORIGIN,
-            'Referer': HLTB_HOME,
             'x-auth-token': auth.token
         };
         if (auth.hpKey) headers['x-hp-key'] = auth.hpKey;
@@ -940,9 +949,9 @@ steam-extension-all-in-one */
         if (words.length >= 3) queries.push(words.slice(0, -1).join(' '));
         const uniqueQueries = [...new Set(queries.filter(Boolean))];
 
-        // 优先从 HLTB 当前首页脚本中发现真实搜索接口，再尝试兼容旧接口。
-        const dynamicPath = await discoverHltbSearchPath();
-        const paths = [...new Set([dynamicPath, ...HLTB_SEARCH_PATHS].filter(Boolean))];
+        // 2026 年当前站点已确认使用 /api/search/site；优先直接请求，
+        // 不要每次搜索都下载首页和一批 JS 文件做接口探测。
+        const paths = [...HLTB_SEARCH_PATHS];
         let lastError = null;
         let hadSuccessfulRequest = false;
 
@@ -1165,14 +1174,18 @@ steam-extension-all-in-one */
             hltbBtn.dataset.clickBound = 'true';
             hltbBtn.addEventListener('click', event => {
                 event.preventDefault();
-                // 先同步创建 Steam CEF 原生弹窗，并立刻写入加载界面，避免留在空白黑屏。
-                const resultWindow = window.open('about:blank', '_blank');
+                // 直接打开真实 HLTB 站点，保留 Steam 自己的原生独立窗口。
+                // 搜索将在 HLTB 页面内由 CEF 同源 fetch 执行。
+                const initialName = cleanHltbName(getSteamSlugName() || getGameTitle() || '');
+                const initialUrl = initialName
+                    ? HLTB_HOME + '?steampp_hltb_search=' + encodeURIComponent(initialName)
+                    : HLTB_HOME;
+                const resultWindow = window.open(initialUrl, '_blank');
                 if (!resultWindow) {
                     alert('Steam 未能创建 HLTB 独立窗口，请检查 Steam 客户端的弹窗限制后重试。');
                     return;
                 }
-                renderHltbPopup(resultWindow, { query: '', loading: true });
-                hltbBtn.title = '正在查询 HLTB 搜索结果…';
+                hltbBtn.title = initialName ? '正在搜索：' + initialName : '正在读取游戏名称…';
 
                 (async () => {
                     const details = await fetchAppDetails(appid);
@@ -1182,15 +1195,18 @@ steam-extension-all-in-one */
                     if (!hltbName) hltbName = getSteamSlugName() || getGameTitle();
                     const cleanName = cleanHltbName(hltbName);
                     if (!cleanName) throw new Error('没有取得可用的英文游戏名称');
+
+                    // 如果 Steam 商店名称与 URL slug 不同（例如 DLC），
+                    // 重新导航同一个窗口，不创建第二个窗口。
+                    if (cleanName !== initialName && resultWindow && !resultWindow.closed) {
+                        resultWindow.location.replace(
+                            HLTB_HOME + '?steampp_hltb_search=' + encodeURIComponent(cleanName)
+                        );
+                    }
                     hltbBtn.title = '正在搜索：' + cleanName;
-                    await runHltbPopupSearch(resultWindow, cleanName);
                 })().catch(e => {
-                    console.warn('[Steam++ HLTB] 初始化搜索失败：', e);
-                    renderHltbPopup(resultWindow, {
-                        query: '',
-                        error: e && e.message ? e.message : '读取 Steam 游戏名称失败'
-                    });
-                    hltbBtn.title = 'HLTB 搜索失败';
+                    console.warn('[Steam++ HLTB] 读取 Steam 游戏名称失败：', e);
+                    hltbBtn.title = 'HLTB 已打开；游戏名称读取失败';
                 });
             });
         }
@@ -1199,6 +1215,19 @@ steam-extension-all-in-one */
         document.addEventListener('DOMContentLoaded', main);
     } else {
         main();
+    }
+    // 本脚本也匹配 HLTB 域名；在真正的 HLTB 页面上下文中执行站内搜索。
+    if (/^(?:www\\.)?howlongtobeat\\.com$/i.test(location.hostname)) {
+        const pageParams = new URLSearchParams(location.search);
+        const requestedName = cleanHltbName(pageParams.get('steampp_hltb_search') || '');
+        if (requestedName) {
+            pageParams.delete('steampp_hltb_search');
+            const remainingQuery = pageParams.toString();
+            const cleanUrl = location.pathname +
+                (remainingQuery ? '?' + remainingQuery : '') + location.hash;
+            history.replaceState(null, document.title, cleanUrl);
+            runHltbPopupSearch(window, requestedName);
+        }
     }
 })();
 
