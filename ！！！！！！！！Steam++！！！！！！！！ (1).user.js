@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.28
+// @version      2.29
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -19,8 +19,8 @@
 // @connect      augmentedsteam.com
 // @connect      bartervg.com
 // @connect      steampy.com
-// @connect      hltbapi.codepotatoes.de
-// @connect      raw.githubusercontent.com
+// @connect      cdn.jsdelivr.net
+// @connect      fastly.jsdelivr.net
 // @connect      store.steampowered.com
 // @run-at       document-end
 // ==/UserScript==
@@ -604,78 +604,77 @@ steam-extension-all-in-one */
     waitTitle(insert);
 })();
 
-(function() {
+(function () {
     'use strict';
+
     function getAppId() {
         const match = /\/app\/(\d+)/.exec(location.pathname);
         return match ? match[1] : null;
     }
+
     async function fetchAppDetails(appid) {
         try {
-            const res = await fetch(`/api/appdetails?appids=${encodeURIComponent(appid)}&l=english&filters=basic`);
-            if (!res.ok) return null;
-            const json = await res.json();
+            const response = await fetch(
+                '/api/appdetails?appids=' + encodeURIComponent(appid) + '&l=english&filters=basic'
+            );
+            if (!response.ok) return null;
+            const json = await response.json();
             const entry = json && json[appid];
             if (!entry || !entry.success || !entry.data) return null;
+
             const data = entry.data;
-            const full = data.fullgame && data.fullgame.appid && data.fullgame.name
+            const fullgame = data.fullgame && data.fullgame.appid && data.fullgame.name
                 ? { appid: String(data.fullgame.appid), name: String(data.fullgame.name).trim() }
                 : null;
+
             return {
                 name: data.name ? String(data.name).trim() : null,
-                type: data.type ? String(data.type) : null,
-                releaseDate: data.release_date && data.release_date.date ? String(data.release_date.date) : null,
-                fullgame: full && full.name ? full : null,
+                type: data.type ? String(data.type).toLowerCase() : null,
+                releaseDate: data.release_date && data.release_date.date
+                    ? String(data.release_date.date) : null,
+                fullgame: fullgame && fullgame.name ? fullgame : null
             };
-        } catch (e) {
+        } catch (error) {
+            console.warn('[Steam++ HLTB] Steam 英文详情读取失败：', error);
             return null;
         }
     }
+
     function getGameTitle() {
         const selectors = ['.apphub_AppName', '#appHubAppName', 'div.apphub_AppName'];
-        for (const sel of selectors) {
-            const el = document.querySelector(sel);
-            if (el && el.textContent && el.textContent.trim()) {
-                return el.textContent.trim();
+        for (const selector of selectors) {
+            const element = document.querySelector(selector);
+            if (element && element.textContent && element.textContent.trim()) {
+                return element.textContent.trim();
             }
         }
-        const og = document.querySelector('meta[property="og:title"]');
-        if (og && og.content) return og.content.trim();
-        return null;
+        const meta = document.querySelector('meta[property="og:title"]');
+        return meta && meta.content ? meta.content.trim() : null;
     }
+
     function createButton(text, href, id, marginRight) {
-        const btn = document.createElement('a');
-        btn.target = '_blank';
-        btn.rel = 'noopener noreferrer';
-        btn.href = href;
-        btn.id = id;
-        btn.style.cssText = `
-            display: inline-block;
-            border: none;
-            padding: 4px 12px;
-            border-radius: 2px;
-            cursor: pointer;
-            text-decoration: none !important;
-            font-size: 13px;
-            line-height: 16px;
-            font-weight: 400;
-            color: #acf !important;
-            background: rgba(103, 193, 245, 0.2);
-            margin-right: ${marginRight || '0'};
-            vertical-align: middle;
-            flex-shrink: 0;
-        `;
-        btn.textContent = text;
-        btn.addEventListener('mouseenter', () => {
-            btn.style.color = '#ffffff !important';
-            btn.style.background = 'linear-gradient(to right, #67c1f5 0%, #417a9b 60%)';
+        const button = document.createElement('a');
+        button.target = '_blank';
+        button.rel = 'noopener noreferrer';
+        button.href = href;
+        button.id = id;
+        button.style.cssText =
+            'display:inline-block;border:none;padding:4px 12px;border-radius:2px;'
+            + 'cursor:pointer;text-decoration:none !important;font-size:13px;line-height:16px;'
+            + 'font-weight:400;color:#acf !important;background:rgba(103,193,245,0.2);'
+            + 'margin-right:' + (marginRight || '0') + ';vertical-align:middle;flex-shrink:0;';
+        button.textContent = text;
+        button.addEventListener('mouseenter', () => {
+            button.style.color = '#ffffff !important';
+            button.style.background = 'linear-gradient(to right, #67c1f5 0%, #417a9b 60%)';
         });
-        btn.addEventListener('mouseleave', () => {
-            btn.style.color = '#acf !important';
-            btn.style.background = 'rgba(103, 193, 245, 0.2)';
+        button.addEventListener('mouseleave', () => {
+            button.style.color = '#acf !important';
+            button.style.background = 'rgba(103, 193, 245, 0.2)';
         });
-        return btn;
+        return button;
     }
+
     function waitForPurchaseArea() {
         const findTarget = () => document.querySelector('div.game_area_purchase_game')
             || document.querySelector('div.notice_box_content');
@@ -706,33 +705,33 @@ steam-extension-all-in-one */
             .replace(/\s+/g, ' ')
             .trim();
     }
+
     function getSteamSlugName() {
         const match = location.pathname.match(/^\/app\/\d+\/([^/]+)/i);
         if (!match) return null;
         try {
             return decodeURIComponent(match[1]).replace(/_/g, ' ');
-        } catch (e) {
+        } catch (error) {
             return match[1].replace(/_/g, ' ');
         }
     }
-    // HLTB 优先使用社区 Steam AppID 映射；未命中时搜索社区维护的离线数据快照。
+
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
-    const HLTB_DATASET_URL = 'https://raw.githubusercontent.com/johagan94/hltb-dataset-plugin/main/dataset/hltb_dataset_filtered.csv';
-    const HLTB_DATASET_SNAPSHOT_DATE = '2026-03-27';
-    const HLTB_DATASET_CACHE_KEY = 'steampp_hltb_dataset_csv_v1';
-    const HLTB_DATASET_CACHE_TIME_KEY = 'steampp_hltb_dataset_csv_time_v1';
-    const HLTB_DATASET_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-    let hltbDatasetIndexPromise = null;
-    let hltbDatasetCsvMemory = null;
+    const HLTB_SNAPSHOT_DATE = '2026-03-27';
+    const HLTB_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
+    const HLTB_CDN_HOSTS = ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net'];
+    const HLTB_RECORD_INDEX = {
+        id: 0, name: 1, year: 2, pc: 3,
+        main: 4, extra: 5, completionist: 6, votes: 7
+    };
+
+    const hltbShardMemory = Object.create(null);
+    const hltbShardPromises = Object.create(null);
 
     function escapeHltbHtml(value) {
-        return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#39;'
-        })[ch]);
+        return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[character]);
     }
 
     function formatHltbHours(hours) {
@@ -741,176 +740,11 @@ steam-extension-all-in-one */
         return (Math.round(value * 10) / 10).toFixed(1) + ' 小时';
     }
 
-    function safeHltbImageUrl(value) {
-        try {
-            const url = new URL(String(value || ''));
-            if (url.protocol !== 'https:' ||
-                (url.hostname !== 'howlongtobeat.com' && url.hostname !== 'www.howlongtobeat.com')) {
-                return '';
-            }
-            return url.href;
-        } catch (e) {
-            return '';
-        }
-    }
-
-    function requestHltbDataset() {
-        return new Promise((resolve, reject) => {
-            if (typeof GM_xmlhttpRequest !== 'function') {
-                reject(new Error('当前用户脚本管理器不支持 GM_xmlhttpRequest'));
-                return;
-            }
-            GM_xmlhttpRequest({
-                method: 'GET',
-                url: HLTB_DATASET_URL,
-                headers: { 'Accept': 'text/csv,text/plain;q=0.9,*/*;q=0.8' },
-                timeout: 90000,
-                onload: response => {
-                    if (response.status !== 200) {
-                        reject(new Error('社区 HLTB 数据集下载失败（HTTP ' + response.status + '）'));
-                        return;
-                    }
-                    const csv = String(response.responseText || '');
-                    if (csv.length < 1000000 ||
-                        !/^﻿?"?id"?,"?name"?,"?type"?/i.test(csv.slice(0, 80))) {
-                        reject(new Error('社区 HLTB 数据集内容不完整或格式不正确'));
-                        return;
-                    }
-                    resolve(csv);
-                },
-                onerror: () => reject(new Error('无法连接社区 HLTB 数据集')),
-                ontimeout: () => reject(new Error('下载社区 HLTB 数据集超时'))
-            });
-        });
-    }
-
-    async function getHltbDatasetCsv() {
-        if (hltbDatasetCsvMemory) return hltbDatasetCsvMemory;
-
-        try {
-            const cachedTime = Number(await GM_getValue(HLTB_DATASET_CACHE_TIME_KEY, 0));
-            const cachedCsv = await GM_getValue(HLTB_DATASET_CACHE_KEY, '');
-            if (typeof cachedCsv === 'string' && cachedCsv.length > 1000000 &&
-                Date.now() - cachedTime < HLTB_DATASET_CACHE_TTL) {
-                hltbDatasetCsvMemory = cachedCsv;
-                return cachedCsv;
-            }
-        } catch (e) {
-            console.warn('[Steam++ HLTB] 读取本地数据集缓存失败，将重新下载：', e);
-        }
-
-        const csv = await requestHltbDataset();
-        hltbDatasetCsvMemory = csv;
-
-        // 数据集约 12 MB；若脚本管理器存储容量不足，则本次仍可使用内存数据。
-        try {
-            await GM_setValue(HLTB_DATASET_CACHE_KEY, csv);
-            await GM_setValue(HLTB_DATASET_CACHE_TIME_KEY, Date.now());
-        } catch (e) {
-            console.warn('[Steam++ HLTB] 数据集无法写入持久缓存，本页仍可正常查询：', e);
-        }
-        return csv;
-    }
-
-    function parseHltbCsv(csv) {
-        const rows = [];
-        let row = [];
-        let field = '';
-        let quoted = false;
-
-        for (let i = 0; i < csv.length; i++) {
-            const ch = csv[i];
-            if (quoted) {
-                if (ch === '"' && csv[i + 1] === '"') {
-                    field += '"';
-                    i++;
-                } else if (ch === '"') {
-                    quoted = false;
-                } else {
-                    field += ch;
-                }
-            } else if (ch === '"') {
-                quoted = true;
-            } else if (ch === ',') {
-                row.push(field);
-                field = '';
-            } else if (ch === '\n') {
-                row.push(field);
-                rows.push(row);
-                row = [];
-                field = '';
-            } else if (ch !== '\r') {
-                field += ch;
-            }
-        }
-
-        if (field.length || row.length) {
-            row.push(field);
-            rows.push(row);
-        }
-        if (!rows.length) throw new Error('社区 HLTB 数据集为空');
-
-        const headers = rows.shift().map((value, index) =>
-            index === 0 ? String(value).replace(/^\uFEFF/, '').trim() : String(value).trim()
-        );
-        const column = name => headers.indexOf(name);
-        const indexes = {
-            id: column('id'),
-            name: column('name'),
-            type: column('type'),
-            platform: column('platform'),
-            releaseYear: column('release_year'),
-            mainStory: column('main_story'),
-            mainPlus: column('main_plus_sides'),
-            completionist: column('completionist'),
-            allStylesPolled: column('all_styles_polled')
-        };
-        if (indexes.id < 0 || indexes.name < 0 || indexes.type < 0 ||
-            indexes.mainStory < 0 || indexes.mainPlus < 0 || indexes.completionist < 0) {
-            throw new Error('社区 HLTB 数据集缺少必要字段');
-        }
-
-        const byName = new Map();
-        let usableCount = 0;
-        rows.forEach(cells => {
-            const hltbId = Number(cells[indexes.id]);
-            const title = String(cells[indexes.name] || '').trim();
-            const type = String(cells[indexes.type] || '').toLowerCase();
-            const platform = indexes.platform >= 0 ? String(cells[indexes.platform] || '') : '';
-            if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title) return;
-            if (type !== 'game' && type !== 'sports') return;
-
-            const mainStory = parseFloat(cells[indexes.mainStory]);
-            const mainPlus = parseFloat(cells[indexes.mainPlus]);
-            const completionist = parseFloat(cells[indexes.completionist]);
-            if (![mainStory, mainPlus, completionist].some(value => Number.isFinite(value) && value > 0)) return;
-
-            const normalized = normalizeHltbDatasetTitle(title);
-            if (!normalized) return;
-            const entry = {
-                hltbId: hltbId,
-                title: title,
-                platform: platform,
-                releaseYear: indexes.releaseYear >= 0 ? Number(cells[indexes.releaseYear]) || 0 : 0,
-                mainStory: Number.isFinite(mainStory) && mainStory > 0 ? mainStory : null,
-                mainPlus: Number.isFinite(mainPlus) && mainPlus > 0 ? mainPlus : null,
-                completionist: Number.isFinite(completionist) && completionist > 0 ? completionist : null,
-                allStylesPolled: indexes.allStylesPolled >= 0 ? Number(cells[indexes.allStylesPolled]) || 0 : 0
-            };
-            if (!byName.has(normalized)) byName.set(normalized, []);
-            byName.get(normalized).push(entry);
-            usableCount++;
-        });
-
-        if (usableCount < 10000) throw new Error('社区 HLTB 数据集解析结果异常');
-        console.log('[Steam++ HLTB] 社区离线数据加载完成：' + usableCount + ' 条记录');
-        return { byName: byName, count: usableCount };
-    }
-
-    function normalizeHltbDatasetTitle(value) {
+    function normalizeHltbTitle(value) {
         let text = String(value || '');
         if (typeof text.normalize === 'function') text = text.normalize('NFKD');
-        return text.replace(/[\u0300-\u036f]/g, '')
+        return text
+            .replace(/[\u0300-\u036f]/g, '')
             .replace(/[™®©]/g, '')
             .replace(/[’'\x60]/g, '')
             .replace(/&/g, ' and ')
@@ -920,158 +754,361 @@ steam-extension-all-in-one */
             .trim();
     }
 
-    function simplifyHltbDatasetTitle(value) {
-        return normalizeHltbDatasetTitle(value)
+    function getHltbShardKey(title) {
+        const normalized = normalizeHltbTitle(title);
+        if (!normalized) return 'other';
+        const first = normalized.charAt(0);
+        if (first >= 'a' && first <= 'z') return first;
+        if (first >= '0' && first <= '9') return '0-9';
+        return 'other';
+    }
+
+    function simplifyHltbTitle(value) {
+        return normalizeHltbTitle(value)
             .replace(/\s+(?:deluxe|ultimate|definitive|complete|enhanced|special|anniversary|goty|game of the year|remastered|remake|directors cut|collection|steam edition)(?: edition)?$/, '')
             .trim();
     }
 
-    function getHltbDatasetIndex() {
-        if (!hltbDatasetIndexPromise) {
-            hltbDatasetIndexPromise = getHltbDatasetCsv()
-                .then(parseHltbCsv)
-                .catch(error => {
-                    hltbDatasetIndexPromise = null;
-                    throw error;
-                });
-        }
-        return hltbDatasetIndexPromise;
+    function validateHltbShard(data) {
+        return !!data && data.v === 1 && Array.isArray(data.records)
+            && Number(data.count) === data.records.length;
     }
 
-    function chooseHltbDatasetCandidate(candidates, releaseYear) {
-        if (!candidates || !candidates.length) return null;
-        let choices = candidates.slice();
-
-        if (releaseYear) {
-            const sameYear = choices.filter(item => item.releaseYear === releaseYear);
-            if (sameYear.length) choices = sameYear;
-        }
-
-        const pcEntries = choices.filter(item => /\bPC\b/i.test(item.platform));
-        if (pcEntries.length) choices = pcEntries;
-
-        if (choices.length === 1) return choices[0];
-
-        choices.sort((a, b) => b.allStylesPolled - a.allStylesPolled);
-        if (choices.length > 1 && choices[0].allStylesPolled >= 2 * Math.max(1, choices[1].allStylesPolled)) {
-            return choices[0];
-        }
-        return null;
+    function requestHltbShardFromUrl(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest !== 'function') {
+                reject(new Error('当前脚本管理器不支持 GM_xmlhttpRequest'));
+                return;
+            }
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: url,
+                headers: { Accept: 'application/json' },
+                timeout: 25000,
+                onload: response => {
+                    if (response.status !== 200) {
+                        reject(new Error('HTTP ' + response.status));
+                        return;
+                    }
+                    try {
+                        const data = JSON.parse(String(response.responseText || ''));
+                        if (!validateHltbShard(data)) {
+                            throw new Error('JSON 分片版本或记录数量不正确');
+                        }
+                        resolve(data);
+                    } catch (error) {
+                        reject(new Error('HLTB JSON 分片解析失败：' + error.message));
+                    }
+                },
+                onerror: () => reject(new Error('网络/TLS 连接失败')),
+                ontimeout: () => reject(new Error('请求超时'))
+            });
+        });
     }
 
-    async function searchHltbByEnglishTitle(title, appid, releaseDate) {
-        const query = String(title || '').trim();
-        if (!query) return null;
-
-        const index = await getHltbDatasetIndex();
-        const normalized = normalizeHltbDatasetTitle(query);
-        let candidates = index.byName.get(normalized) || [];
-        let matchType = 'exact';
-
-        if (!candidates.length) {
-            const simplified = simplifyHltbDatasetTitle(query);
-            if (simplified && simplified !== normalized) {
-                candidates = index.byName.get(simplified) || [];
-                matchType = 'simplified';
+    async function downloadHltbShard(shardKey) {
+        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@main/data/hltb/'
+            + encodeURIComponent(shardKey) + '.json';
+        const errors = [];
+        for (const host of HLTB_CDN_HOSTS) {
+            const url = host + relativePath;
+            try {
+                const data = await requestHltbShardFromUrl(url);
+                console.log('[Steam++ HLTB] 已加载 ' + shardKey + '.json：'
+                    + data.count + ' 条，来源 ' + host);
+                return data;
+            } catch (error) {
+                errors.push(host + '：' + (error && error.message ? error.message : '请求失败'));
+                console.warn('[Steam++ HLTB] 分片读取失败，尝试备用 CDN：', url, error);
             }
         }
+        throw new Error('HLTB 数据分片下载失败：' + errors.join('；'));
+    }
 
-        let releaseYear = 0;
-        const yearMatch = String(releaseDate || '').match(/\b(19|20)\d{2}\b/);
-        if (yearMatch) releaseYear = Number(yearMatch[0]);
+    async function getHltbShard(shardKey) {
+        if (hltbShardMemory[shardKey]) return hltbShardMemory[shardKey];
+        if (hltbShardPromises[shardKey]) return hltbShardPromises[shardKey];
 
-        const candidate = chooseHltbDatasetCandidate(candidates, releaseYear);
-        if (!candidate) return null;
+        const loadPromise = (async () => {
+            const cacheKey = 'steampp_hltb_shard_v1_' + shardKey;
+            const cacheTimeKey = cacheKey + '_time';
+
+            try {
+                const cachedTime = Number(await GM_getValue(cacheTimeKey, 0));
+                const cachedText = await GM_getValue(cacheKey, '');
+                if (typeof cachedText === 'string' && cachedText.length > 0
+                    && Date.now() - cachedTime < HLTB_CACHE_TTL) {
+                    const cachedData = JSON.parse(cachedText);
+                    if (validateHltbShard(cachedData)) {
+                        hltbShardMemory[shardKey] = cachedData;
+                        return cachedData;
+                    }
+                }
+            } catch (error) {
+                console.warn('[Steam++ HLTB] 本地 ' + shardKey + '.json 缓存不可用：', error);
+            }
+
+            const data = await downloadHltbShard(shardKey);
+            hltbShardMemory[shardKey] = data;
+            try {
+                await GM_setValue(cacheKey, JSON.stringify(data));
+                await GM_setValue(cacheTimeKey, Date.now());
+            } catch (error) {
+                console.warn('[Steam++ HLTB] 分片无法写入本地缓存，本次仍可查询：', error);
+            }
+            return data;
+        })();
+
+        hltbShardPromises[shardKey] = loadPromise;
+        try {
+            return await loadPromise;
+        } finally {
+            delete hltbShardPromises[shardKey];
+        }
+    }
+
+    function bigramSimilarity(first, second) {
+        if (first === second) return 1;
+        if (first.length < 3 || second.length < 3) return 0;
+        const pairs = new Map();
+        for (let i = 0; i < first.length - 1; i++) {
+            const pair = first.slice(i, i + 2);
+            pairs.set(pair, (pairs.get(pair) || 0) + 1);
+        }
+        let intersection = 0;
+        for (let i = 0; i < second.length - 1; i++) {
+            const pair = second.slice(i, i + 2);
+            const count = pairs.get(pair) || 0;
+            if (count > 0) {
+                intersection++;
+                pairs.set(pair, count - 1);
+            }
+        }
+        return (2 * intersection) / (first.length + second.length - 2);
+    }
+
+    function rowToHltbCandidate(row, appid) {
+        if (!Array.isArray(row) || row.length < 8) return null;
+        const id = Number(row[HLTB_RECORD_INDEX.id]);
+        const title = String(row[HLTB_RECORD_INDEX.name] || '').trim();
+        if (!Number.isSafeInteger(id) || id <= 0 || !title) return null;
 
         return {
-            hltbId: candidate.hltbId,
-            title: candidate.title,
+            hltbId: id,
+            title: title,
             steamAppId: String(appid),
-            imageUrl: '',
-            mainStory: candidate.mainStory,
-            mainStoryWithExtras: candidate.mainPlus,
-            completionist: candidate.completionist,
-            lastUpdatedAt: '',
-            sourceUpdatedAt: HLTB_DATASET_SNAPSHOT_DATE,
-            matchType: matchType
+            releaseYear: Number(row[HLTB_RECORD_INDEX.year]) || 0,
+            isPc: row[HLTB_RECORD_INDEX.pc] === true,
+            mainStory: row[HLTB_RECORD_INDEX.main],
+            mainStoryWithExtras: row[HLTB_RECORD_INDEX.extra],
+            completionist: row[HLTB_RECORD_INDEX.completionist],
+            allStylesPolled: Number(row[HLTB_RECORD_INDEX.votes]) || 0
         };
     }
-    function renderHltbPopup(popup, state) {
-        if (!popup || popup.closed) return;
 
-        const query = escapeHltbHtml(state.query || '');
-        let body = '';
+    function searchHltbInShard(title, appid, releaseDate, records) {
+        const query = normalizeHltbTitle(title);
+        if (!query) return { candidates: [], matchType: 'none' };
 
-        if (state.loading) {
-            body = '<div class="notice">' + (state.searchingByTitle ? 'AppID 暂无映射，正在匹配社区英文标题数据…' : '正在查询 HLTB 游戏数据…') + '</div>';
-        } else if (state.error || state.notFound) {
-            const message = state.error || state.message || 'HLTB 未找到可靠的英文标题匹配结果。';
-            body = '<div class="notice' + (state.error ? ' error' : '') + '">' +
-                escapeHltbHtml(message) + '</div>' +
-                '<div class="actions"><button id="hltb-retry" type="button">重新查询</button></div>';
-        } else if (state.game) {
-            const game = state.game;
-            const hltbId = Number(game.hltbId);
-            const detailsUrl = HLTB_ORIGIN + '/game/' + hltbId;
-            const title = escapeHltbHtml(game.title);
-            const imageUrl = game.imageUrl ? escapeHltbHtml(game.imageUrl) : '';
-            const cover = imageUrl
-                ? '<img class="cover" src="' + imageUrl + '" alt="' + title + '" referrerpolicy="no-referrer">'
-                : '';
-            let updatedText = '';
-            if (game.sourceUpdatedAt) {
-                updatedText = '社区数据快照：' + game.sourceUpdatedAt;
-            } else if (game.lastUpdatedAt) {
-                const updated = new Date(game.lastUpdatedAt);
-                if (Number.isFinite(updated.getTime())) updatedText = '映射数据更新于 ' + updated.toLocaleDateString();
+        const yearMatch = String(releaseDate || '').match(/\b(19|20)\d{2}\b/);
+        const releaseYear = yearMatch ? Number(yearMatch[0]) : 0;
+        const simplifiedQuery = simplifyHltbTitle(title);
+        let matchedRows = [];
+        let matchType = 'exact';
+
+        for (const row of records) {
+            if (!Array.isArray(row) || row.length < 8) continue;
+            if (normalizeHltbTitle(row[HLTB_RECORD_INDEX.name]) === query) {
+                matchedRows.push({ row: row, score: 1 });
             }
-
-            body = '<article class="game">' +
-                cover +
-                '<div class="game-content"><a class="game-title" href="' + detailsUrl + '">' + title + '</a>' +
-                '<div class="ids">Steam AppID ' + escapeHltbHtml(game.steamAppId) +
-                ' · HLTB ID ' + hltbId + '</div>' +
-                '<div class="times">' +
-                '<div><span>主线</span><strong>' + formatHltbHours(game.mainStory) + '</strong></div>' +
-                '<div><span>主线 + 额外内容</span><strong>' + formatHltbHours(game.mainStoryWithExtras) + '</strong></div>' +
-                '<div><span>完成度 100%</span><strong>' + formatHltbHours(game.completionist) + '</strong></div>' +
-                '</div>' +
-                '<a class="detail-link" href="' + detailsUrl + '">打开 HLTB 游戏详情</a>' +
-                (updatedText ? '<div class="updated">映射数据更新于 ' + escapeHltbHtml(updatedText) + '</div>' : '') +
-                '</div></article>';
         }
 
-        const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
-            '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-            '<title>HowLongToBeat</title><style>' +
-            ':root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#171a21;color:#c7d5e0;font:14px/1.5 Arial,sans-serif}' +
-            '.wrap{max-width:820px;margin:0 auto;padding:28px 24px 38px}.brand{font-size:23px;font-weight:700;color:#fff;margin-bottom:5px}' +
-            '.sub{color:#8f98a0;margin-bottom:22px}.notice{padding:18px;background:#202b36;border:1px solid #344452;border-radius:6px;color:#dce7ef}' +
-            '.notice.error{border-color:#854a4a;color:#ffd1d1}.actions{display:flex;align-items:center;gap:12px;margin-top:16px}' +
-            'button{border:0;border-radius:4px;background:#417a9b;color:#fff;padding:9px 16px;font-weight:700;cursor:pointer}' +
-            'button:hover{background:#5597bb}.game{display:flex;gap:20px;align-items:flex-start;background:#202b36;border:1px solid #344452;border-radius:7px;padding:18px}' +
-            '.cover{width:150px;max-width:32%;height:auto;object-fit:cover;border-radius:4px}.game-content{min-width:0;flex:1}' +
-            '.game-title{display:inline-block;color:#67c1f5;font-size:21px;font-weight:700;text-decoration:none}.game-title:hover{color:#fff;text-decoration:underline}' +
-            '.ids{margin-top:4px;color:#8f98a0;font-size:12px}.times{display:flex;gap:25px;flex-wrap:wrap;margin-top:20px}' +
-            '.times div{display:flex;flex-direction:column;gap:3px}.times span{font-size:12px;color:#8f98a0}.times strong{font-size:15px;color:#e5edf5}' +
-            '.detail-link{display:inline-block;margin-top:20px;padding:8px 13px;border-radius:4px;background:#417a9b;color:#fff;text-decoration:none;font-weight:700}' +
-            '.detail-link:hover{background:#5597bb}.updated{margin-top:12px;color:#77838f;font-size:11px}' +
-            '@media(max-width:560px){.wrap{padding:20px 14px}.game{gap:12px;padding:13px}.cover{width:105px}.times{gap:15px}.game-title{font-size:18px}}' +
-            '</style></head><body><main class="wrap"><div class="brand">HowLongToBeat</div>' +
-            '<div class="sub">Steam 游戏对应的 HLTB 通关时间 · ' + query + '</div>' +
-            '<section id="hltb-result">' + body + '</section></main></body></html>';
+        if (!matchedRows.length && simplifiedQuery && simplifiedQuery !== query) {
+            matchType = 'simplified';
+            for (const row of records) {
+                if (!Array.isArray(row) || row.length < 8) continue;
+                if (normalizeHltbTitle(row[HLTB_RECORD_INDEX.name]) === simplifiedQuery) {
+                    matchedRows.push({ row: row, score: 0.98 });
+                }
+            }
+        }
+
+        if (!matchedRows.length && query.length >= 4) {
+            matchType = 'similar';
+            for (const row of records) {
+                if (!Array.isArray(row) || row.length < 8) continue;
+                const candidateName = normalizeHltbTitle(row[HLTB_RECORD_INDEX.name]);
+                if (!candidateName) continue;
+                let score = bigramSimilarity(query, candidateName);
+                if (Math.min(query.length, candidateName.length) >= 5
+                    && (candidateName.includes(query) || query.includes(candidateName))) {
+                    score = Math.max(score, 0.84);
+                }
+                if (score >= 0.78) matchedRows.push({ row: row, score: score });
+            }
+        }
+
+        const candidates = matchedRows
+            .map(item => {
+                const candidate = rowToHltbCandidate(item.row, appid);
+                if (!candidate) return null;
+                candidate.matchScore = item.score;
+                return candidate;
+            })
+            .filter(Boolean)
+            .sort((first, second) => {
+                const firstYear = releaseYear && first.releaseYear === releaseYear ? 1 : 0;
+                const secondYear = releaseYear && second.releaseYear === releaseYear ? 1 : 0;
+                if (firstYear !== secondYear) return secondYear - firstYear;
+                if (first.isPc !== second.isPc) return first.isPc ? -1 : 1;
+                if (first.matchScore !== second.matchScore) return second.matchScore - first.matchScore;
+                return second.allStylesPolled - first.allStylesPolled;
+            })
+            .slice(0, 8);
+
+        // 只有唯一的精确标题才自动展示，避免把同名或近似游戏猜错。
+        if (matchType === 'exact' && candidates.length === 1) {
+            const only = candidates[0];
+            if (!releaseYear || !only.releaseYear || only.releaseYear === releaseYear) {
+                return { game: only, candidates: [], matchType: matchType };
+            }
+        }
+
+        return {
+            game: null,
+            candidates: candidates,
+            matchType: candidates.length ? matchType : 'none'
+        };
+    }
+
+    function makeHltbSearchFallback(query) {
+        const url = HLTB_ORIGIN + '/?q=' + encodeURIComponent(String(query || ''));
+        return '<a class="fallback" href="' + escapeHltbHtml(url)
+            + '" target="_self">在 HLTB 官网尝试搜索英文名称</a>';
+    }
+
+    function renderHltbPopup(popup, state) {
+        if (!popup || popup.closed) return;
+        const query = escapeHltbHtml(state.query || '');
+        let body = '';
+        let actions = '';
+
+        if (state.loading) {
+            body = '<div class="notice">正在读取 Steam 英文标题对应的 HLTB 数据分片…</div>';
+        } else if (state.error || state.notFound) {
+            const message = state.error || state.message
+                || '社区 HLTB 数据快照中没有找到匹配记录。';
+            body = '<div class="notice' + (state.error ? ' error' : '') + '">'
+                + escapeHltbHtml(message) + '</div>';
+            actions = '<div class="actions"><button id="hltb-retry" type="button">重新查询</button>'
+                + makeHltbSearchFallback(state.query) + '</div>';
+        } else if (state.candidates && state.candidates.length) {
+            const heading = state.matchType === 'exact'
+                ? '发现多个同名版本，请选择正确的游戏：'
+                : (state.matchType === 'simplified'
+                    ? '发现标题变体候选，请确认是否为本体游戏：'
+                    : '发现名称相近的候选，请人工核对后再进入：');
+
+            const cards = state.candidates.map(candidate => {
+                const detailsUrl = HLTB_ORIGIN + '/game/' + candidate.hltbId;
+                const yearText = candidate.releaseYear || '发行年份未知';
+                const platformText = candidate.isPc ? '包含 PC 平台' : '其他/未标记 PC 平台';
+                return '<article class="candidate">'
+                    + '<div class="candidate-head"><div>'
+                    + '<a class="game-title" href="' + detailsUrl + '" target="_self">'
+                    + escapeHltbHtml(candidate.title) + '</a>'
+                    + '<div class="meta">HLTB ID ' + candidate.hltbId
+                    + ' · ' + yearText + ' · ' + platformText + '</div>'
+                    + '</div><a class="open-link" href="' + detailsUrl
+                    + '" target="_self">打开</a></div>'
+                    + '<div class="times">'
+                    + '<div><span>主线</span><strong>' + formatHltbHours(candidate.mainStory) + '</strong></div>'
+                    + '<div><span>主线 + 额外内容</span><strong>'
+                    + formatHltbHours(candidate.mainStoryWithExtras) + '</strong></div>'
+                    + '<div><span>完成度 100%</span><strong>'
+                    + formatHltbHours(candidate.completionist) + '</strong></div>'
+                    + '</div></article>';
+            }).join('');
+
+            body = '<div class="notice">' + heading + '</div>'
+                + '<div class="candidate-list">' + cards + '</div>';
+            actions = '<div class="actions">' + makeHltbSearchFallback(state.query) + '</div>';
+        } else if (state.game) {
+            const game = state.game;
+            const detailsUrl = HLTB_ORIGIN + '/game/' + game.hltbId;
+            body = '<article class="game"><div class="game-content">'
+                + '<a class="game-title" href="' + detailsUrl + '" target="_self">'
+                + escapeHltbHtml(game.title) + '</a>'
+                + '<div class="meta">Steam AppID ' + escapeHltbHtml(game.steamAppId)
+                + ' · HLTB ID ' + game.hltbId
+                + (game.releaseYear ? ' · ' + game.releaseYear : '') + '</div>'
+                + '<div class="times">'
+                + '<div><span>主线</span><strong>' + formatHltbHours(game.mainStory) + '</strong></div>'
+                + '<div><span>主线 + 额外内容</span><strong>'
+                + formatHltbHours(game.mainStoryWithExtras) + '</strong></div>'
+                + '<div><span>完成度 100%</span><strong>'
+                + formatHltbHours(game.completionist) + '</strong></div>'
+                + '</div><a class="detail-link" href="' + detailsUrl
+                + '" target="_self">打开 HLTB 游戏详情</a>'
+                + '<div class="updated">社区数据快照：' + HLTB_SNAPSHOT_DATE + '</div>'
+                + '</div></article>';
+            actions = '<div class="actions">' + makeHltbSearchFallback(state.query) + '</div>';
+        }
+
+        const html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+            + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            + '<title>HowLongToBeat</title><style>'
+            + ':root{color-scheme:dark}*{box-sizing:border-box}'
+            + 'body{margin:0;background:#171a21;color:#c7d5e0;font:14px/1.5 Arial,sans-serif}'
+            + '.wrap{max-width:850px;margin:0 auto;padding:28px 24px 38px}'
+            + '.brand{font-size:23px;font-weight:700;color:#fff;margin-bottom:5px}'
+            + '.sub{color:#8f98a0;margin-bottom:22px;overflow-wrap:anywhere}'
+            + '.notice{padding:16px;background:#202b36;border:1px solid #344452;border-radius:6px;color:#dce7ef}'
+            + '.notice.error{border-color:#854a4a;color:#ffd1d1}'
+            + '.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}'
+            + 'button,.fallback,.open-link{border:0;border-radius:4px;background:#417a9b;color:#fff;'
+            + 'padding:8px 13px;font-weight:700;cursor:pointer;text-decoration:none}'
+            + 'button:hover,.fallback:hover,.open-link:hover,.detail-link:hover{background:#5597bb}'
+            + '.candidate-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}'
+            + '.candidate,.game{background:#202b36;border:1px solid #344452;border-radius:7px;padding:16px}'
+            + '.candidate-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}'
+            + '.game-content{min-width:0;flex:1}'
+            + '.game-title{display:inline-block;color:#67c1f5;font-size:18px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}'
+            + '.game-title:hover{color:#fff;text-decoration:underline}'
+            + '.meta{margin-top:4px;color:#8f98a0;font-size:12px}'
+            + '.times{display:flex;gap:24px;flex-wrap:wrap;margin-top:15px}'
+            + '.times div{display:flex;flex-direction:column;gap:3px}'
+            + '.times span{font-size:12px;color:#8f98a0}'
+            + '.times strong{font-size:15px;color:#e5edf5}'
+            + '.detail-link{display:inline-block;margin-top:18px;padding:8px 13px;border-radius:4px;'
+            + 'background:#417a9b;color:#fff;text-decoration:none;font-weight:700}'
+            + '.updated{margin-top:12px;color:#77838f;font-size:11px}'
+            + '@media(max-width:560px){.wrap{padding:20px 14px}.times{gap:14px}.game-title{font-size:17px}}'
+            + '</style></head><body><main class="wrap"><div class="brand">HowLongToBeat</div>'
+            + '<div class="sub">Steam 游戏对应的 HLTB 通关时间 · ' + query + '</div>'
+            + '<section id="hltb-result">' + body + '</section>'
+            + actions + '</main></body></html>';
 
         try {
             popup.document.open();
             popup.document.write(html);
             popup.document.close();
-
             const retryButton = popup.document.getElementById('hltb-retry');
             if (retryButton && typeof state.onRetry === 'function') {
                 retryButton.addEventListener('click', state.onRetry);
             }
-        } catch (e) {
-            console.warn('[Steam++ HLTB] 无法更新原生弹窗内容：', e);
+        } catch (error) {
+            console.warn('[Steam++ HLTB] 无法更新原生弹窗内容：', error);
+        }
+    }
+
+    function clearLegacyHltbCsvCache() {
+        if (typeof GM_deleteValue !== 'function') return;
+        try {
+            Promise.resolve(GM_deleteValue('steampp_hltb_dataset_csv_v1')).catch(() => {});
+            Promise.resolve(GM_deleteValue('steampp_hltb_dataset_csv_time_v1')).catch(() => {});
+        } catch (error) {
+            console.warn('[Steam++ HLTB] 清理旧 CSV 缓存失败：', error);
         }
     }
 
@@ -1079,7 +1116,7 @@ steam-extension-all-in-one */
         const appid = getAppId();
         if (!appid) return;
 
-        // 保持原来的购买区域和按钮布局。
+        // 保留原来的购买区域、HLTB 按钮位置和 SteamDB 按钮样式。
         const targetElement = await waitForPurchaseArea();
         if (!targetElement) return;
 
@@ -1104,7 +1141,6 @@ steam-extension-all-in-one */
             container.appendChild(steamdbBtn);
         }
 
-        // HLTB 按钮必须独立于 API 成败创建；避免旧节点或站点 CSS 导致按钮消失。
         let hltbBtn = container.querySelector('#hltb-py-btn');
         const staleHltbBtn = document.getElementById('hltb-py-btn');
         if (!hltbBtn) {
@@ -1117,6 +1153,7 @@ steam-extension-all-in-one */
         } else {
             container.insertBefore(hltbBtn, steamdbBtn);
         }
+
         hltbBtn.style.setProperty('display', 'inline-block', 'important');
         hltbBtn.style.setProperty('visibility', 'visible', 'important');
         hltbBtn.style.setProperty('opacity', '1', 'important');
@@ -1128,7 +1165,9 @@ steam-extension-all-in-one */
                 event.preventDefault();
 
                 // 必须在用户点击手势内同步创建 Steam 原生 CEF 独立窗口。
-                const initialName = cleanHltbName(getSteamSlugName() || getGameTitle() || '');
+                const initialName = cleanHltbName(
+                    getSteamSlugName() || getGameTitle() || ''
+                );
                 const resultWindow = window.open('about:blank', '_blank');
                 if (!resultWindow) {
                     alert('Steam 未能创建 HLTB 独立窗口，请检查 Steam 客户端的弹窗限制后重试。');
@@ -1141,59 +1180,56 @@ steam-extension-all-in-one */
 
                     try {
                         const details = await fetchAppDetails(appid);
-                        const parentGame = details && details.type === 'dlc' && details.fullgame
-                            ? details.fullgame
-                            : null;
-                        const targetAppId = parentGame ? parentGame.appid : appid;
-                        const displayName = parentGame
-                            ? parentGame.name
-                            : (details && details.name) || initialName || ('Steam AppID ' + appid);
+                        let targetAppId = appid;
+                        let displayName = (details && details.name)
+                            || initialName || ('Steam AppID ' + appid);
+                        let releaseDate = details ? details.releaseDate : null;
 
-                        hltbBtn.title = '正在查询：' + displayName;
-                        let game = null;
-                        try {
-                            game = await fetchHltbBySteamAppId(targetAppId);
-                        } catch (mappingError) {
-                            // 映射服务异常时仍继续尝试 HLTB 本站英文标题搜索。
-                            console.warn('[Steam++ HLTB] AppID 映射查询失败，改用英文标题搜索：', mappingError);
+                        // DLC 必须使用 fullgame 本体 AppID、英文名称和本体发行年份。
+                        if (details && details.type === 'dlc' && details.fullgame) {
+                            targetAppId = details.fullgame.appid;
+                            const parentDetails = await fetchAppDetails(targetAppId);
+                            displayName = (parentDetails && parentDetails.name)
+                                || details.fullgame.name || displayName;
+                            releaseDate = parentDetails ? parentDetails.releaseDate : null;
                         }
+
+                        if (!resultWindow || resultWindow.closed) return;
+                        const shardKey = getHltbShardKey(displayName);
+                        hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + displayName;
+
+                        const shard = await getHltbShard(shardKey);
                         if (!resultWindow || resultWindow.closed) return;
 
-                        if (!game) {
+                        const result = searchHltbInShard(
+                            displayName, targetAppId, releaseDate, shard.records
+                        );
+
+                        if (result.game) {
+                            renderHltbPopup(resultWindow, { query: displayName, game: result.game });
+                            hltbBtn.title = 'HLTB：' + result.game.title;
+                        } else if (result.candidates && result.candidates.length) {
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
-                                loading: true,
-                                searchingByTitle: true
+                                candidates: result.candidates,
+                                matchType: result.matchType
                             });
-                            const releaseDate = parentGame && parentGame.releaseDate
-                                ? parentGame.releaseDate
-                                : (details && details.releaseDate);
-                            game = await searchHltbByEnglishTitle(displayName, targetAppId, releaseDate);
-                            if (!resultWindow || resultWindow.closed) return;
-                        }
-
-                        if (!game) {
+                            hltbBtn.title = 'HLTB：找到 ' + result.candidates.length + ' 个候选';
+                        } else {
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 notFound: true,
-                                message: '社区 HLTB 数据快照中没有找到能够可靠匹配这款 Steam 游戏的英文记录。',
+                                message: '分片中没有找到可靠匹配。可以尝试下方的 HLTB 官网英文名称搜索。',
                                 onRetry: loadHltbData
                             });
                             hltbBtn.title = 'HLTB 未找到可靠匹配';
-                            return;
                         }
-
-                        renderHltbPopup(resultWindow, {
-                            query: displayName,
-                            game: game
-                        });
-                        hltbBtn.title = 'HLTB：' + game.title;
-                    } catch (e) {
-                        console.warn('[Steam++ HLTB] 查询 Steam AppID 映射失败：', e);
+                    } catch (error) {
+                        console.warn('[Steam++ HLTB] 离线数据查询失败：', error);
                         if (resultWindow && !resultWindow.closed) {
                             renderHltbPopup(resultWindow, {
                                 query: initialName,
-                                error: e && e.message ? e.message : 'HLTB 查询失败',
+                                error: error && error.message ? error.message : 'HLTB 查询失败',
                                 onRetry: loadHltbData
                             });
                         }
@@ -1205,16 +1241,15 @@ steam-extension-all-in-one */
             });
         }
     }
+
+    clearLegacyHltbCsvCache();
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', main);
     } else {
         main();
     }
-    // HLTB 优先按 Steam AppID 映射；无记录时按 Steam 英文标题匹配社区离线数据，详情页由用户主动点击打开。
-})();
-
-
-(function() {
+})();(function() {
     'use strict';
     if (window.hasCortanaRun) return;
     window.hasCortanaRun = true;
