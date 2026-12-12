@@ -862,10 +862,10 @@ steam-extension-all-in-one */
             hltbBtn.dataset.clickBound = 'true';
             hltbBtn.addEventListener('click', async event => {
                 event.preventDefault();
-                // 必须在用户点击的同步阶段打开新标签，避免异步查询后被浏览器拦截弹窗。
-                const resultTab = window.open('about:blank', '_blank');
+                // 必须在用户点击的同步阶段直接创建 HLTB 原生独立窗口；不要先创建 about:blank，避免 Steam CEF 留下黑屏空窗口。
+                const resultTab = window.open('https://howlongtobeat.com/', '_blank');
                 if (!resultTab) {
-                    alert('浏览器拦截了新标签页，请允许 Steam 商店页面打开弹窗后重试。');
+                    alert('Steam 未能创建 HLTB 独立窗口，请检查 Steam 客户端的弹窗限制后重试。');
                     return;
                 }
 
