@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.22
+// @version      2.23
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -20,7 +20,6 @@
 // @connect      bartervg.com
 // @connect      steampy.com
 // @connect      store.steampowered.com
-// @connect      howlongtobeat.com
 // @run-at       document-end
 // ==/UserScript==
 /*不会写代码没精力维护*/
@@ -719,317 +718,9 @@ steam-extension-all-in-one */
             return match[1].replace(/_/g, ' ');
         }
     }
-    // Watt Toolkit 在启用脚本时会把 local.steampp.net 写入 Hosts，
-    // 由本机 HTTPS 反向代理处理 requestType=xhr，再由其 HttpClient 请求 HLTB。
-    // 这样不要求 howlongtobeat.com 本身进入 Hosts 加速清单或注入脚本。
-    async function hltbRequest(method, url, body, headers) {
-        const target = new URL(url, HLTB_ORIGIN);
-        if (target.origin !== HLTB_ORIGIN) {
-            throw new Error('已阻止非 HLTB 同源请求');
-        }
-        if (!['GET', 'POST'].includes(String(method).toUpperCase())) {
-            throw new Error('HLTB 代理仅支持 GET / POST');
-        }
-
-        const proxyHeaders = { requestType: 'xhr' };
-        for (const [name, value] of Object.entries(headers || {})) {
-            if (String(name).toLowerCase() === 'content-type') {
-                // 本地代理从请求自身的 Content-Type 读取上游请求体类型。
-                proxyHeaders['Content-Type'] = value;
-            } else {
-                // Watt Toolkit 只转发带 -steamtool 后缀的自定义请求头。
-                proxyHeaders[name + '-steamtool'] = value;
-            }
-        }
-        if (!Object.keys(proxyHeaders).some(name => name.toLowerCase() === 'referer-steamtool')) {
-            proxyHeaders['Referer-steamtool'] = HLTB_HOME;
-        }
-        if (!Object.keys(proxyHeaders).some(name => name.toLowerCase() === 'origin-steamtool')) {
-            proxyHeaders['Origin-steamtool'] = HLTB_ORIGIN;
-        }
-
-        const proxyUrl = 'https://local.steampp.net/?request=' + encodeURIComponent(target.href);
-        let response;
-        try {
-            response = await window.fetch(proxyUrl, {
-                method: String(method).toUpperCase(),
-                headers: proxyHeaders,
-                body: body || undefined,
-                mode: 'cors',
-                credentials: 'omit',
-                cache: 'no-store',
-                redirect: 'follow'
-            });
-        } catch (e) {
-            const error = new Error('Watt Toolkit 本地请求代理不可用：' +
-                (e && e.message ? e.message : '网络错误') +
-                '。请确认加速服务正在运行且内置脚本已启用。');
-            error.cause = e;
-            throw error;
-        }
-
-        const text = await response.text();
-        if (!response.ok) {
-            const error = new Error('HLTB 请求经 Watt Toolkit 代理失败（本地 HTTP ' +
-                response.status + '）' + (text ? '：' + text.slice(0, 180) : ''));
-            error.status = response.status;
-            error.responseText = text.slice(0, 300);
-            error.finalUrl = target.href;
-            throw error;
-        }
-        return {
-            status: response.status,
-            text,
-            headers: response.headers,
-            finalUrl: target.href
-        };
-    }
-
+    // 使用 HLTB 官网自己的搜索页面与浏览器会话，避免后台 HTTP 请求触发 Client Challenge。
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
     const HLTB_HOME = HLTB_ORIGIN + '/';
-    const HLTB_SEARCH_PATHS = [
-        '/api/search/site',
-        '/api/search',
-        '/api/finder',
-        '/api/find',
-        '/api/bleed',
-        '/api/s'
-    ];
-
-    function parseHltbAuth(response) {
-        const text = String(response && response.text || '').replace(/^\uFEFF/, '').trim();
-        let data;
-        try {
-            data = JSON.parse(text);
-        } catch (e) {
-            const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-            const pageTitle = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim().slice(0, 100) : '';
-            const contentType = response && response.headers && response.headers.get
-                ? response.headers.get('content-type') || ''
-                : '';
-            const error = new Error(
-                'HLTB 认证接口没有返回 JSON' +
-                (response && response.status ? '（HTTP ' + response.status + '）' : '') +
-                (contentType ? '；类型=' + contentType : '') +
-                (pageTitle ? '；页面=' + pageTitle : '') +
-                (response && response.finalUrl ? '；地址=' + response.finalUrl : '')
-            );
-            error.code = 'HLTB_AUTH_NON_JSON';
-            throw error;
-        }
-        if (!data || typeof data !== 'object' || typeof data.token !== 'string' || !data.token) {
-            throw new Error('HLTB 未返回有效搜索凭证');
-        }
-
-        let hpKey = typeof data.hpKey === 'string' ? data.hpKey : null;
-        let hpVal = typeof data.hpVal === 'string' ? data.hpVal : null;
-        for (const [name, value] of Object.entries(data)) {
-            if (typeof value !== 'string') continue;
-            const lower = name.toLowerCase();
-            if (!hpKey && lower.includes('key') && lower !== 'token') hpKey = value;
-            else if (!hpVal && lower.includes('val')) hpVal = value;
-        }
-        return { token: data.token, hpKey, hpVal };
-    }
-
-    async function fetchHltbAuth(searchPath) {
-        const response = await hltbRequest(
-            'GET',
-            HLTB_ORIGIN + searchPath + '/init?t=' + Date.now(),
-            null,
-            {
-                'Accept': 'application/json'
-            }
-        );
-        return parseHltbAuth(response);
-    }
-
-    function buildHltbSearchBody(title, auth) {
-        const payload = {
-            searchType: 'games',
-            searchTerms: String(title || '').split(/\s+/).filter(Boolean),
-            searchPage: 1,
-            size: 20,
-            searchOptions: {
-                games: {
-                    userId: 0,
-                    platform: '',
-                    sortCategory: 'popular',
-                    rangeCategory: 'main',
-                    rangeTime: { min: null, max: null },
-                    gameplay: {
-                        perspective: '',
-                        flow: '',
-                        genre: '',
-                        difficulty: ''
-                    },
-                    rangeYear: { min: '', max: '' },
-                    modifier: ''
-                },
-                users: { sortCategory: 'postcount' },
-                lists: { sortCategory: 'follows' },
-                filter: '',
-                sort: 0,
-                randomizer: 0
-            },
-            useCache: true
-        };
-        if (auth && auth.hpKey && auth.hpVal) payload[auth.hpKey] = auth.hpVal;
-        return payload;
-    }
-
-    function parseHltbResults(text) {
-        let json;
-        try {
-            json = JSON.parse(text);
-        } catch (e) {
-            throw new Error('HLTB 搜索响应无法解析');
-        }
-        if (json && Array.isArray(json.data)) return json.data;
-        if (json && json.data && Array.isArray(json.data.data)) return json.data.data;
-        if (json && Array.isArray(json.results)) return json.results;
-        if (Array.isArray(json)) return json;
-        return [];
-    }
-
-    async function postHltbSearch(searchPath, auth, title) {
-        const headers = {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-            'x-auth-token': auth.token
-        };
-        if (auth.hpKey) headers['x-hp-key'] = auth.hpKey;
-        if (auth.hpVal) headers['x-hp-val'] = auth.hpVal;
-
-        const response = await hltbRequest(
-            'POST',
-            HLTB_ORIGIN + searchPath,
-            JSON.stringify(buildHltbSearchBody(title, auth)),
-            headers
-        );
-        return parseHltbResults(response.text);
-    }
-
-    async function discoverHltbSearchPath() {
-        try {
-            const home = await hltbRequest('GET', HLTB_HOME, null, {
-                'Accept': 'text/html,*/*',
-                'Referer': HLTB_HOME
-            });
-            const scriptUrls = [];
-            const pattern = /<script\b[^>]*\bsrc=(["'])(.*?)\1[^>]*>/gi;
-            let match;
-            while ((match = pattern.exec(home.text)) !== null) {
-                try {
-                    const url = new URL(match[2], HLTB_HOME);
-                    if (url.origin === HLTB_ORIGIN && url.pathname.endsWith('.js') &&
-                        !scriptUrls.includes(url.href)) {
-                        scriptUrls.push(url.href);
-                    }
-                } catch (e) { }
-            }
-
-            for (const scriptUrl of scriptUrls.slice(0, 12)) {
-                try {
-                    const script = await hltbRequest('GET', scriptUrl, null, {
-                        'Accept': '*/*',
-                        'Referer': HLTB_HOME
-                    });
-                    const source = script.text || '';
-                    if (!source.includes('searchTerms') || !source.includes('searchOptions')) continue;
-
-                    const initPattern = /["'`]\/api\/((?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+)\/init\b/g;
-                    let found;
-                    while ((found = initPattern.exec(source)) !== null) {
-                        if (found[1]) return '/api/' + found[1];
-                    }
-
-                    const postPattern = /fetch\s*\(\s*["'`](\/api\/[a-zA-Z0-9_/-]+)[^"'`]*["'`]\s*,\s*\{[^}]*method:\s*["'`]POST["'`]/gi;
-                    while ((found = postPattern.exec(source)) !== null) {
-                        const candidate = found[1].replace(/\/+$/, '');
-                        if (candidate && candidate !== '/api') return candidate;
-                    }
-                } catch (e) { }
-            }
-        } catch (e) {
-            console.warn('[Steam++ HLTB] 动态发现搜索接口失败：', e);
-        }
-        return null;
-    }
-
-    async function searchHltbGames(title) {
-        const cleaned = String(title || '').replace(/[™®©]/g, '').replace(/[‘’ʼ]/g, "'").trim();
-        if (!cleaned) throw new Error('没有取得可用的英文游戏名称');
-
-        const words = cleaned.split(/\s+/).filter(Boolean);
-        const queries = [
-            cleaned,
-            cleaned.toLowerCase(),
-            cleaned.replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim()
-        ];
-        if (words.length >= 3) queries.push(words.slice(0, -1).join(' '));
-        const uniqueQueries = [...new Set(queries.filter(Boolean))];
-
-        // 2026 年当前站点已确认使用 /api/search/site；优先直接请求，
-        // 不要每次搜索都下载首页和一批 JS 文件做接口探测。
-        const paths = [...HLTB_SEARCH_PATHS];
-        let lastError = null;
-        let hadSuccessfulRequest = false;
-
-        for (const searchPath of paths) {
-            try {
-                let auth = await fetchHltbAuth(searchPath);
-                let pathHadSuccessfulRequest = false;
-                for (const query of uniqueQueries) {
-                    try {
-                        const results = await postHltbSearch(searchPath, auth, query);
-                        hadSuccessfulRequest = true;
-                        pathHadSuccessfulRequest = true;
-                        if (results.length) {
-                            const wanted = normalizeHltbName(cleaned);
-                            return results
-                                .map((item, index) => ({ item, index }))
-                                .filter(entry => entry.item && entry.item.game_id)
-                                .sort((a, b) => {
-                                    const score = entry => {
-                                        const name = normalizeHltbName(entry.item.game_name || '');
-                                        const alias = normalizeHltbName(entry.item.game_alias || '');
-                                        if (name === wanted || alias === wanted) return 0;
-                                        if (name.startsWith(wanted) || alias.startsWith(wanted)) return 1;
-                                        return 2;
-                                    };
-                                    return score(a) - score(b) || a.index - b.index;
-                                })
-                                .map(entry => entry.item);
-                        }
-                    } catch (e) {
-                        lastError = e;
-                        // 搜索请求失败时只刷新一次认证凭证，不无限重试。
-                        try {
-                            auth = await fetchHltbAuth(searchPath);
-                            const retryResults = await postHltbSearch(searchPath, auth, query);
-                            hadSuccessfulRequest = true;
-                            pathHadSuccessfulRequest = true;
-                            if (retryResults.length) return retryResults.filter(item => item && item.game_id);
-                        } catch (retryError) {
-                            lastError = retryError;
-                            if (retryError.code === 'HLTB_AUTH_NON_JSON') throw retryError;
-                            break;
-                        }
-                    }
-                }
-                if (pathHadSuccessfulRequest) return [];
-            } catch (e) {
-                lastError = e;
-                // 200 却返回 HTML/非 JSON 通常不是接口路径错误；继续试旧路径只会浪费时间。
-                if (e && e.code === 'HLTB_AUTH_NON_JSON') throw e;
-            }
-        }
-
-        if (lastError && !hadSuccessfulRequest && uniqueQueries.length) throw lastError;
-        return [];
-    }
-
     function escapeHltbHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
             '&': '&amp;',
@@ -1054,7 +745,7 @@ steam-extension-all-in-one */
         const query = escapeHltbHtml(state.query || '');
         let body = '';
         if (state.loading) {
-            body = '<div class="notice">正在查询 HowLongToBeat，请稍候…</div>';
+            body = '<div class="notice">正在打开 HowLongToBeat 搜索页面，请稍候…</div>';
         } else if (state.error) {
             body = '<div class="notice error">查询失败：' + escapeHltbHtml(state.error) +
                 '</div><p class="hint">可以修改上方游戏名称后再次搜索，或者打开 HLTB 官网手动查询。</p>';
@@ -1124,26 +815,17 @@ steam-extension-all-in-one */
         }
     }
 
-    async function runHltbPopupSearch(popup, query) {
+    function runHltbPopupSearch(popup, query) {
+        if (!popup || popup.closed) return;
         const searchName = cleanHltbName(query);
         if (!searchName) {
             renderHltbPopup(popup, { query: '', error: '请输入游戏名称' });
             return;
         }
-        renderHltbPopup(popup, { query: searchName, loading: true });
-        try {
-            const results = await searchHltbGames(searchName);
-            renderHltbPopup(popup, { query: searchName, results });
-            console.log('[Steam++ HLTB] 搜索完成：' + searchName + '，结果数=' + results.length);
-        } catch (e) {
-            console.warn('[Steam++ HLTB] 搜索失败：', e);
-            renderHltbPopup(popup, {
-                query: searchName,
-                error: e && e.message ? e.message : '未知错误'
-            });
-        }
+        const searchUrl = new URL(HLTB_HOME);
+        searchUrl.searchParams.set('q', searchName);
+        popup.location.replace(searchUrl.href);
     }
-
     async function main() {
         const appid = getAppId();
         if (!appid) return;
@@ -1196,7 +878,7 @@ steam-extension-all-in-one */
             hltbBtn.addEventListener('click', event => {
                 event.preventDefault();
                 // 在用户点击的同步手势中创建 Steam 原生 CEF 独立窗口。
-                // 弹窗先保持 about:blank，由当前 Steam 页面写入搜索列表并执行 HLTB 请求。
+                // 弹窗先显示加载提示，取得 Steam 游戏名称后导航到 HLTB 官网搜索页。
                 const initialName = cleanHltbName(getSteamSlugName() || getGameTitle() || '');
                 const resultWindow = window.open('about:blank', '_blank');
                 if (!resultWindow) {
@@ -1240,8 +922,7 @@ steam-extension-all-in-one */
     } else {
         main();
     }
-    // HLTB 搜索由 Steam 页面通过 Watt Toolkit 本地 XHR 代理完成；
-    // 不再依赖 howlongtobeat.com 页面注入。
+    // HLTB 搜索交由官网页面自己的前端和浏览器会话完成。
 })();
 
 
