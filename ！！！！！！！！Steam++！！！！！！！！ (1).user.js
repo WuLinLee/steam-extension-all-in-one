@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.32
+// @version      2.33
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -723,13 +723,9 @@ steam-extension-all-in-one */
     const HLTB_CDN_HOSTS = ['https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net'];
     const HLTB_RECORD_INDEX = {
         id: 0, name: 1, year: 2, pc: 3,
-        main: 4, extra: 5, completionist: 6, votes: 7
+        main: 4, extra: 5, completionist: 6, votes: 7,
+        aliases: 8
     };
-
-    // Steam 标题与 HLTB 正式英文标题不同的已核实别名；仅英文，不进行中文搜索。
-    const HLTB_ENGLISH_TITLE_ALIASES = Object.freeze({
-        '3447040': ['Trails in the Sky 1st Chapter']
-    });
 
     const hltbShardMemory = Object.create(null);
     const hltbShardPromises = Object.create(null);
@@ -858,23 +854,6 @@ steam-extension-all-in-one */
         return match[0] >= 'a' && match[0] <= 'z' ? match[0] : '0-9';
     }
 
-    function getHltbLookupTitles(displayName, targetAppId) {
-        const titles = [];
-        const seen = new Set();
-        const candidates = [displayName].concat(
-            HLTB_ENGLISH_TITLE_ALIASES[String(targetAppId)] || []
-        );
-
-        candidates.forEach(title => {
-            const value = String(title || '').trim();
-            const normalized = normalizeHltbTitle(value);
-            if (!value || !normalized || seen.has(normalized)) return;
-            seen.add(normalized);
-            titles.push(value);
-        });
-        return titles;
-    }
-
     function simplifyHltbTitle(value) {
         return normalizeHltbTitle(value)
             .replace(/\s+(?:deluxe|ultimate|definitive|complete|enhanced|special|anniversary|goty|game of the year|remastered|remake|directors cut|collection|steam edition)(?: edition)?$/, '')
@@ -979,6 +958,136 @@ steam-extension-all-in-one */
         }
     }
 
+
+    let hltbAliasIndexPromise = null;
+
+    function validateHltbAliasIndex(data) {
+        return !!data && data.v === 1 && Array.isArray(data.aliases)
+            && Number(data.count) === data.aliases.length;
+    }
+
+    function requestHltbAliasIndexFromUrl(url) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest !== 'function') {
+                reject(new Error('当前脚本管理器不支持 GM_xmlhttpRequest'));
+                return;
+            }
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: url,
+                headers: { Accept: 'application/json' },
+                timeout: 15000,
+                onload: response => {
+                    if (!response || response.status !== 200) {
+                        reject(new Error('HTTP ' + (response ? response.status : '无响应')));
+                        return;
+                    }
+                    try {
+                        const data = JSON.parse(String(response.responseText || ''));
+                        if (!validateHltbAliasIndex(data)) {
+                            throw new Error('别名索引版本或记录数量不正确');
+                        }
+                        resolve(data);
+                    } catch (error) {
+                        reject(new Error('HLTB 英文别名索引解析失败：' + error.message));
+                    }
+                },
+                onerror: () => reject(new Error('别名索引网络/TLS 连接失败')),
+                ontimeout: () => reject(new Error('别名索引请求超时'))
+            });
+        });
+    }
+
+    async function downloadHltbAliasIndex() {
+        const relativePath = '/gh/WuLinLee/steam-extension-all-in-one@main/data/hltb/aliases.json';
+        const errors = [];
+        for (const host of HLTB_CDN_HOSTS) {
+            const url = host + relativePath;
+            try {
+                const data = await requestHltbAliasIndexFromUrl(url);
+                console.log('[Steam++ HLTB] 已加载英文别名索引：' + data.count + ' 条，来源 ' + host);
+                return data;
+            } catch (error) {
+                errors.push(host + '：' + (error && error.message ? error.message : '请求失败'));
+                console.warn('[Steam++ HLTB] 英文别名索引读取失败，尝试备用 CDN：', url, error);
+            }
+        }
+        throw new Error('HLTB 英文别名索引下载失败：' + errors.join('；'));
+    }
+
+    async function getHltbAliasIndex() {
+        if (hltbAliasIndexPromise) return hltbAliasIndexPromise;
+        hltbAliasIndexPromise = downloadHltbAliasIndex().catch(error => {
+            hltbAliasIndexPromise = null;
+            throw error;
+        });
+        return hltbAliasIndexPromise;
+    }
+
+    async function searchHltbByAliasIndex(title, appid, releaseDate) {
+        const normalizedTitle = normalizeHltbTitle(title);
+        if (!normalizedTitle) return null;
+
+        const index = await getHltbAliasIndex();
+        let entries = index.aliases.filter(entry =>
+            Array.isArray(entry) && entry.length >= 4
+            && entry[0] === normalizedTitle
+            && Number.isSafeInteger(Number(entry[1])) && Number(entry[1]) > 0
+            && typeof entry[2] === 'string'
+        );
+        if (!entries.length) return null;
+
+        const yearMatch = String(releaseDate || '').match(/\b(19|20)\d{2}\b/);
+        const releaseYear = yearMatch ? Number(yearMatch[0]) : 0;
+        if (releaseYear) {
+            const sameYear = entries.filter(entry => Number(entry[3]) === releaseYear);
+            if (sameYear.length) entries = sameYear;
+        }
+
+        const uniqueEntries = [];
+        const seen = new Set();
+        entries.forEach(entry => {
+            const key = String(entry[1]) + '/' + entry[2];
+            if (seen.has(key)) return;
+            seen.add(key);
+            uniqueEntries.push(entry);
+        });
+
+        const candidates = [];
+        for (const entry of uniqueEntries) {
+            const hltbId = Number(entry[1]);
+            const shardKey = entry[2];
+            const shard = await getHltbShard(shardKey);
+            const row = shard.records.find(record =>
+                Array.isArray(record) && Number(record[HLTB_RECORD_INDEX.id]) === hltbId
+            );
+            if (!row) continue;
+
+            const candidate = rowToHltbCandidate(row, appid);
+            if (!candidate) continue;
+            if (releaseYear && candidate.releaseYear
+                && candidate.releaseYear !== releaseYear) continue;
+
+            candidate.matchScore = 1;
+            candidates.push(candidate);
+        }
+
+        candidates.sort((first, second) => {
+            const firstYear = releaseYear && first.releaseYear === releaseYear ? 1 : 0;
+            const secondYear = releaseYear && second.releaseYear === releaseYear ? 1 : 0;
+            if (firstYear !== secondYear) return secondYear - firstYear;
+            if (first.isPc !== second.isPc) return first.isPc ? -1 : 1;
+            return second.allStylesPolled - first.allStylesPolled;
+        });
+
+        if (candidates.length === 1) {
+            return { game: candidates[0], candidates: [], matchType: 'alias' };
+        }
+        return candidates.length
+            ? { game: null, candidates: candidates.slice(0, 8), matchType: 'alias' }
+            : null;
+    }
+
     function bigramSimilarity(first, second) {
         if (first === second) return 1;
         if (first.length < 3 || second.length < 3) return 0;
@@ -1035,6 +1144,19 @@ steam-extension-all-in-one */
             }
         }
 
+        if (!matchedRows.length) {
+            matchType = 'alias';
+            for (const row of records) {
+                if (!Array.isArray(row) || row.length < 8) continue;
+                const aliases = row[HLTB_RECORD_INDEX.aliases];
+                if (Array.isArray(aliases) && aliases.some(alias =>
+                    normalizeHltbTitle(alias) === query
+                )) {
+                    matchedRows.push({ row: row, score: 1 });
+                }
+            }
+        }
+
         if (!matchedRows.length && simplifiedQuery && simplifiedQuery !== query) {
             matchType = 'simplified';
             for (const row of records) {
@@ -1079,7 +1201,7 @@ steam-extension-all-in-one */
             .slice(0, 8);
 
         // 只有唯一的精确标题才自动展示，避免把同名或近似游戏猜错。
-        if (matchType === 'exact' && candidates.length === 1) {
+        if ((matchType === 'exact' || matchType === 'alias') && candidates.length === 1) {
             const only = candidates[0];
             if (!releaseYear || !only.releaseYear || only.releaseYear === releaseYear) {
                 return { game: only, candidates: [], matchType: matchType };
@@ -1108,11 +1230,13 @@ steam-extension-all-in-one */
                 + escapeHltbHtml(message) + '</div>';
             actions = '<div class="actions"><button id="hltb-retry" type="button">重新查询</button></div>';
         } else if (state.candidates && state.candidates.length) {
-            const heading = state.matchType === 'exact'
-                ? '发现多个同名版本，请选择正确的游戏：'
-                : (state.matchType === 'simplified'
-                    ? '发现标题变体候选，请确认是否为本体游戏：'
-                    : '发现名称相近的候选，请人工核对后再进入：');
+            const heading = state.matchType === 'alias'
+                ? '通过备用英文标题找到以下记录，请核对游戏版本：'
+                : (state.matchType === 'exact'
+                    ? '发现多个同名版本，请选择正确的游戏：'
+                    : (state.matchType === 'simplified'
+                        ? '发现标题变体候选，请确认是否为本体游戏：'
+                        : '发现名称相近的候选，请人工核对后再进入：'));
 
             const cards = state.candidates.map(candidate => {
                 const detailsUrl = HLTB_ORIGIN + '/game/' + candidate.hltbId;
@@ -1327,22 +1451,28 @@ steam-extension-all-in-one */
                         }
 
                         console.info('[Steam++ HLTB] AppID 映射未命中，使用本地 JSON 分片：' + targetAppId);
-                        const lookupTitles = getHltbLookupTitles(displayName, targetAppId);
-                        let result = { game: null, candidates: [], matchType: 'none' };
+                        const shardKey = getHltbShardKey(displayName);
+                        hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + displayName;
 
-                        // 先按 Steam 英文标题搜索；未命中时再按已核实的其他英文正式标题搜索。
-                        for (const lookupTitle of lookupTitles) {
-                            const shardKey = getHltbShardKey(lookupTitle);
-                            hltbBtn.title = '正在读取 HLTB ' + shardKey + '.json：' + lookupTitle;
+                        const shard = await getHltbShard(shardKey);
+                        if (!resultWindow || resultWindow.closed) return;
 
-                            const shard = await getHltbShard(shardKey);
-                            if (!resultWindow || resultWindow.closed) return;
+                        let result = searchHltbInShard(
+                            displayName, targetAppId, releaseDate, shard.records
+                        );
 
-                            result = searchHltbInShard(
-                                lookupTitle, targetAppId, releaseDate, shard.records
-                            );
-                            if (result.game || (result.candidates && result.candidates.length)) {
-                                break;
+                        // 正式标题分片未命中时，使用离线别名索引定位其他首字母分片。
+                        if (!result.game) {
+                            try {
+                                const aliasResult = await searchHltbByAliasIndex(
+                                    displayName, targetAppId, releaseDate
+                                );
+                                if (aliasResult && (aliasResult.game
+                                    || (aliasResult.candidates && aliasResult.candidates.length))) {
+                                    result = aliasResult;
+                                }
+                            } catch (aliasError) {
+                                console.warn('[Steam++ HLTB] 英文别名索引查询失败：', aliasError);
                             }
                         }
 
@@ -1360,7 +1490,7 @@ steam-extension-all-in-one */
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 notFound: true,
-                                message: 'AppID 映射接口未收录该游戏，本地 HLTB 数据分片中也没有找到可靠匹配。',
+                                message: 'AppID 映射接口未收录该游戏，英文标题及离线别名库中也没有找到可靠匹配。',
                                 onRetry: loadHltbData
                             });
                             hltbBtn.title = 'HLTB 未找到可靠匹配';
