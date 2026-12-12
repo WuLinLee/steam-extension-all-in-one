@@ -59,7 +59,7 @@ def normalize_alias(value: str) -> str:
     normalized = re.sub(r"[’'\x60]", "", normalized)
     normalized = normalized.replace("&", " and ").lower()
     normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
-    return re.sub(r"\\s+", " ", normalized).strip()
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def parse_aliases(row: dict[str, Any], game_id: int, canonical_name: str) -> list[str]:
@@ -78,10 +78,10 @@ def parse_aliases(row: dict[str, Any], game_id: int, canonical_name: str) -> lis
             values.extend(str(item).strip() for item in parsed if str(item).strip())
         elif parsed is not None:
             values.append(str(parsed).strip())
-        elif any(separator in raw for separator in (";", "|", "\\n")):
+        elif any(separator in raw for separator in (";", "|", "\n")):
             values.extend(
                 part.strip()
-                for part in re.split(r"[;|\\n]+", raw)
+                for part in re.split(r"[;|\n]+", raw)
                 if part.strip()
             )
         else:
