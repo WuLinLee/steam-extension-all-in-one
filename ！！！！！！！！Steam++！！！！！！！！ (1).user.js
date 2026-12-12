@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.17
+// @version      2.18
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -943,10 +943,12 @@ steam-extension-all-in-one */
 
             try {
                 let auth = await fetchHltbAuth(searchPath);
+                let pathHadSuccessfulRequest = false;
                 for (const query of uniqueQueries) {
                     try {
                         const results = await postHltbSearch(searchPath, auth, query);
                         hadSuccessfulRequest = true;
+                        pathHadSuccessfulRequest = true;
                         if (results.length) {
                             const wanted = normalizeHltbName(cleaned);
                             return results
@@ -970,9 +972,11 @@ steam-extension-all-in-one */
                         auth = await fetchHltbAuth(searchPath);
                         const retryResults = await postHltbSearch(searchPath, auth, query);
                         hadSuccessfulRequest = true;
+                        pathHadSuccessfulRequest = true;
                         if (retryResults.length) return retryResults.filter(item => item && item.game_id);
                     }
                 }
+                if (pathHadSuccessfulRequest) return [];
             } catch (e) {
                 lastError = e;
             }
@@ -1141,6 +1145,7 @@ steam-extension-all-in-one */
         hltbBtn.style.setProperty('display', 'inline-block', 'important');
         hltbBtn.style.setProperty('visibility', 'visible', 'important');
         hltbBtn.style.setProperty('opacity', '1', 'important');
+        hltbBtn.title = '点击后在 Steam 原生窗口显示 HLTB 搜索结果';
 
         if (hltbBtn.dataset.clickBound !== 'true') {
             hltbBtn.dataset.clickBound = 'true';
