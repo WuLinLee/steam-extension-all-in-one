@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.25
+// @version      2.26
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -715,6 +715,8 @@ steam-extension-all-in-one */
     }
     // HLTB 通过社区维护的 Steam AppID 映射接口查询；不依赖官网搜索 API。
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
+    // 中文区《空之轨迹 the 1st》尚未被映射服务收录，回退到同一游戏的英文版 Steam AppID。
+    const HLTB_APPID_FALLBACKS = { '3447040': ['3375780'] };
 
     function escapeHltbHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
@@ -976,8 +978,16 @@ steam-extension-all-in-one */
                             : (details && details.name) || initialName || ('Steam AppID ' + appid);
 
                         hltbBtn.title = '正在查询：' + displayName;
-                        const game = await fetchHltbBySteamAppId(targetAppId);
+                        let game = await fetchHltbBySteamAppId(targetAppId);
                         if (!resultWindow || resultWindow.closed) return;
+
+                        // 仅在原 AppID 没有映射记录（HTTP 404）时尝试已确认的同游戏备用 AppID。
+                        const fallbackAppIds = HLTB_APPID_FALLBACKS[String(targetAppId)] || [];
+                        for (const fallbackAppId of fallbackAppIds) {
+                            if (game) break;
+                            game = await fetchHltbBySteamAppId(fallbackAppId);
+                            if (!resultWindow || resultWindow.closed) return;
+                        }
 
                         if (!game) {
                             renderHltbPopup(resultWindow, {
