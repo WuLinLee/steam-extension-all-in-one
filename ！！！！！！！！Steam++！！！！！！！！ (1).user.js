@@ -912,7 +912,7 @@ steam-extension-all-in-one */
 // Steam 原生窗口先打开 HLTB 首页，查询失败后父页面再修改 hash；同文档 hash 导航不会重新执行脚本。
 (function() {
     'use strict';
-    if (!/^(?:www\\.)?howlongtobeat\\.com$/i.test(location.hostname)) return;
+    if (!/^(?:www\.)?howlongtobeat\.com$/i.test(location.hostname)) return;
 
     const prefix = '#steampp-search=';
     let activeName = '';
