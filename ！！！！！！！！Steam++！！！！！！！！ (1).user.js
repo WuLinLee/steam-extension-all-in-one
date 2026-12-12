@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.29
+// @version      2.30
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -755,12 +755,12 @@ steam-extension-all-in-one */
     }
 
     function getHltbShardKey(title) {
-        const normalized = normalizeHltbTitle(title);
-        if (!normalized) return 'other';
-        const first = normalized.charAt(0);
-        if (first >= 'a' && first <= 'z') return first;
-        if (first >= '0' && first <= '9') return '0-9';
-        return 'other';
+        // 必须与 Python get_bucket() 完全一致：NFKD 后取首个 ASCII 字母或数字。
+        let text = String(title || '');
+        if (typeof text.normalize === 'function') text = text.normalize('NFKD');
+        const match = text.replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]/);
+        if (!match) return 'other';
+        return match[0] >= 'a' && match[0] <= 'z' ? match[0] : '0-9';
     }
 
     function simplifyHltbTitle(value) {
