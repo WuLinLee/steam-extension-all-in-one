@@ -1653,7 +1653,10 @@ steam-extension-all-in-one */
                             handoff.set('steampp_hltb_appid', String(targetAppId));
                             handoff.set('steampp_hltb_release', String(releaseDate || ''));
                             handoff.set('steampp_hltb_alt', String(getSteamSlugName() || ''));
-                            resultWindow.location.replace(HLTB_ORIGIN + '/#' + handoff.toString());
+                            const hltbSearchUrl = new URL(HLTB_ORIGIN + '/');
+                            hltbSearchUrl.searchParams.set('q', displayName);
+                            hltbSearchUrl.hash = handoff.toString();
+                            resultWindow.location.replace(hltbSearchUrl.href);
                             hltbBtn.title = '正在 HLTB 浏览器会话中搜索：' + displayName;
                             return;
                         }
