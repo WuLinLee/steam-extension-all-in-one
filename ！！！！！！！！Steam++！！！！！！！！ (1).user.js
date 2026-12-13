@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.46
+// @version      2.47
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -763,6 +763,25 @@ steam-extension-all-in-one */
         return (Math.round(value * 10) / 10).toFixed(1) + ' 小时';
     }
 
+    function formatHltbUpdatedDate(value) {
+        const raw = String(value == null ? '' : value).trim();
+        if (!raw) return '';
+
+        // API 若返回 ISO 日期，保留接口给出的日历日期，避免时区转换造成前后偏一天。
+        const isoDate = /^(\\d{4}-\\d{2}-\\d{2})/.exec(raw);
+        if (isoDate) return isoDate[1];
+
+        const numeric = /^\\d{8,}$/.test(raw) ? Number(raw) : NaN;
+        const date = new Date(Number.isFinite(numeric)
+            ? (numeric < 1e12 ? numeric * 1000 : numeric)
+            : raw);
+        if (!Number.isFinite(date.getTime())) return '';
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return year + '-' + month + '-' + day;
+    }
+
     function fetchHltbByApiPath(apiPath, requestedSteamAppId, expectedHltbId, source, validateSteamAppId) {
         return new Promise(resolve => {
             let settled = false;
@@ -928,6 +947,8 @@ steam-extension-all-in-one */
                 : (game.source === 'steam-appid-api-related'
                     ? '通过关联 Steam AppID ' + game.relatedSteamAppId + ' 找到'
                     : '来源：HLTB 在线 AppID 接口');
+            const updatedDate = formatHltbUpdatedDate(game.lastUpdatedAt);
+            const updatedLabel = updatedDate ? ' · 在线数据更新于 ' + updatedDate : '';
             const cover = game.imageUrl
                 ? '<img class="cover" src="' + escapeHltbHtml(game.imageUrl)
                     + '" alt="' + escapeHltbHtml(game.title) + ' 封面">'
@@ -946,7 +967,7 @@ steam-extension-all-in-one */
                 + '<div><span>完成度 100%</span><strong>'
                 + formatHltbHours(game.completionist) + '</strong></div>'
                 + '</div>'
-                + '<div class="updated">' + escapeHltbHtml(sourceLabel) + '</div>'
+                + '<div class="updated">' + escapeHltbHtml(sourceLabel + updatedLabel) + '</div>'
                 + '</div></article>';
         } else {
             const message = state.error || state.message
