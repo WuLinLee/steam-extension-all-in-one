@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.39
+// @version      2.40
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -717,9 +717,11 @@ steam-extension-all-in-one */
 
     const HLTB_ORIGIN = 'https://howlongtobeat.com';
 
-    // v2.35 人工核实的 16 条地区版 AppID 映射；v2.36 的共享组已按 HLTB ID 合并。
-    // 每项格式：[HLTB ID, 同一作品的 Steam AppID 列表]。共 11 个共享组、5 个单 AppID 组。
+    // 原有 16 组地区版 AppID 映射完整保留；OneShot 作为第 17 项加入同一套统一校验。
+    // 每项格式：[HLTB ID, 同一作品的 Steam AppID 列表]。原有 11 个共享组、5 个单 AppID 组不变。
+    // OneShot：Steam AppID 420530，对应 HLTB ID 36582；不使用单独的直达逻辑。
     const HLTB_VERIFIED_APPID_GROUPS = [
+        [36582, [420530]],
         [6426, [1668530, 1732390]],
         [10598, [1461920, 1668520]],
         [10599, [1457520]],
