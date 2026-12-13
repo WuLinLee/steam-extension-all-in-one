@@ -886,13 +886,17 @@ steam-extension-all-in-one */
                 'User-Agent': 'Mozilla/5.0'
             }, extraHeaders || {});
 
-            const target = (() => {
+            const requestedTarget = (() => {
                 try { return new URL(url, location.href); }
                 catch (error) { return null; }
             })();
-            const isNativeHltbPage = target &&
-                /^www\.(?:howlongtobeat\.com)$/i.test(location.hostname) ||
-                target && /^howlongtobeat\.com$/i.test(location.hostname);
+            const isNativeHltbPage = /^(?:www\.)?howlongtobeat\.com$/i.test(location.hostname);
+            const isHltbTarget = requestedTarget &&
+                /^(?:www\.)?howlongtobeat\.com$/i.test(requestedTarget.hostname);
+            // HLTB 的 www 与非 www 入口可能互相跳转；固定使用当前页面 origin，确保同源。
+            const target = isNativeHltbPage && isHltbTarget
+                ? new URL(requestedTarget.pathname + requestedTarget.search, location.origin)
+                : requestedTarget;
             const isSameOriginHltbRequest = isNativeHltbPage && target &&
                 target.origin === location.origin;
 
