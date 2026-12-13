@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.51
+// @version      2.47
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -1565,88 +1565,4 @@ steam-extension-all-in-one */
             clear: both;
         }
     `);
-})();
-
-
-// ========== SteamPy 外层横向视图（不在 SteamPy 页面注入脚本） ==========
-(function() {
-    'use strict';
-
-    if (!/^(?:store\.steampowered\.com|steamcommunity\.com)$/i.test(location.hostname)) return;
-
-    const STEAMPY_HOSTS = new Set(['steampy.com', 'www.steampy.com']);
-    const DETAIL_PATH = /^\/(?:hotGameDetail|cdkDetail)(?:\/|$)/i;
-
-    function buildWrapper(popup, targetUrl) {
-        const screenWidth = Number(window.screen && window.screen.availWidth) || 1366;
-        // 让 iframe 自身拥有更宽的布局视口，外层窗口负责横向移动。
-        const frameWidth = Math.max(2200, Math.min(3200, Math.round(screenWidth * 2)));
-        const doc = popup.document;
-
-        doc.open();
-        doc.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SteamPy 横向视图</title>');
-        doc.write('<style>');
-        doc.write('html,body{margin:0;padding:0;width:100%;height:100%;overflow:auto;background:#101923;color:#d6e4f0;font:13px Arial,sans-serif;}');
-        doc.write('#toolbar{position:fixed;z-index:2147483647;left:0;right:0;top:0;height:36px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:4px 10px;background:rgba(20,32,45,.97);border-bottom:1px solid #42566b;}');
-        doc.write('#toolbar button,#toolbar a{height:25px;box-sizing:border-box;border:1px solid #526b82;border-radius:4px;background:#26394b;color:#e6f3ff;padding:3px 9px;text-decoration:none;cursor:pointer;font:12px Arial,sans-serif;}');
-        doc.write('#hint{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;}');
-        doc.write('#stage{position:absolute;top:36px;left:0;width:' + frameWidth + 'px;height:calc(100% - 36px);}');
-        doc.write('#steamPyFrame{display:block;width:' + frameWidth + 'px;height:100%;border:0;background:#fff;}');
-        doc.write('</style></head><body>');
-        doc.write('<div id="toolbar"><button id="left">回到左侧</button><button id="right">跳到右侧</button><a id="original" target="_blank" rel="noopener noreferrer">原站打开</a><span id="hint">正在以宽视口加载 SteamPy；若出现拒绝嵌入提示，请使用“原站打开”。</span></div>');
-        doc.write('<div id="stage"><iframe id="steamPyFrame" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>');
-        doc.write('</body></html>');
-        doc.close();
-
-        const frame = doc.getElementById('steamPyFrame');
-        const original = doc.getElementById('original');
-        const hint = doc.getElementById('hint');
-        original.href = targetUrl;
-        frame.src = targetUrl;
-
-        function scrollRight() {
-            const max = Math.max(0, doc.documentElement.scrollWidth - popup.innerWidth);
-            popup.scrollTo(max, 0);
-        }
-        doc.getElementById('left').addEventListener('click', () => popup.scrollTo(0, 0));
-        doc.getElementById('right').addEventListener('click', scrollRight);
-        frame.addEventListener('load', () => {
-            hint.textContent = 'SteamPy 已载入外层宽视口；外层窗口可左右移动，页面本身无需注入脚本。';
-            setTimeout(scrollRight, 100);
-            setTimeout(scrollRight, 500);
-            setTimeout(scrollRight, 1200);
-        });
-        setTimeout(scrollRight, 250);
-        setTimeout(scrollRight, 900);
-    }
-
-    document.addEventListener('click', function(event) {
-        if (event.defaultPrevented || event.button !== 0) return;
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-
-        const target = event.target;
-        const link = target instanceof Element ? target.closest('a[href]') : null;
-        if (!link || link.target === '_self') return;
-
-        let url;
-        try {
-            url = new URL(link.href, location.href);
-        } catch (_) {
-            return;
-        }
-
-        if (!STEAMPY_HOSTS.has(url.hostname.toLowerCase()) || !DETAIL_PATH.test(url.pathname)) return;
-
-        // 不设置 width/height 窗口参数；仅利用一个普通新窗口承载更宽的 iframe。
-        const popup = window.open('about:blank', '_blank');
-        if (!popup) return;
-
-        event.preventDefault();
-        try {
-            buildWrapper(popup, url.href);
-        } catch (error) {
-            console.warn('[Steam++] SteamPy 外层横向视图初始化失败，改用原站链接', error);
-            try { popup.location.href = url.href; } catch (_) {}
-        }
-    }, true);
 })();
