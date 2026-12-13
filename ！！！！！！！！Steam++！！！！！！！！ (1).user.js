@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.49
+// @version      2.47
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -11,8 +11,6 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
-// @match        https://steampy.com/*
-// @match        https://www.steampy.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -328,8 +326,6 @@ steam-extension-all-in-one */
 
 (function() {
     'use strict';
-    // SteamPy 页面仅运行自动滚动模块，不启动 Steam 商店捆绑包扫描。
-    if (/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
     const FA_BUNDLE_CACHE_KEY = 'fa_bundle_cache';
     const FA_BUNDLE_CACHE_KEY_TIME = 'fa_bundle_cache_time';
     const FA_BUNDLE_CACHE_TTL = 48 * 60 * 60 * 1000;
@@ -1177,8 +1173,6 @@ steam-extension-all-in-one */
 
 (function() {
     'use strict';
-    // SteamPy 页面不启动 Steam 商店/愿望单查价模块。
-    if (/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
     if (window.hasCortanaRun) return;
     window.hasCortanaRun = true;
     console.log("Cortana V2.10 (油猴简化版): 引擎启动");
@@ -1571,139 +1565,4 @@ steam-extension-all-in-one */
             clear: both;
         }
     `);
-})();
-
-// ========== SteamPy 页面自动横向滚动 ==========
-(function() {
-    'use strict';
-
-    if (!/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
-    if (!/^\/(?:hotGameDetail|cdkDetail)(?:\/|$)/i.test(location.pathname)) return;
-    if (window.__steamppSteampyAutoScrollStarted) return;
-    window.__steamppSteampyAutoScrollStarted = true;
-
-    const MIN_OVERFLOW = 6;
-    let mutationTimer = null;
-    let observer = null;
-    let statusBadge = null;
-
-    function showStatusBadge() {
-        if (!document.documentElement) return;
-        statusBadge = document.createElement('div');
-        statusBadge.id = '__steamppSteampyAutoScrollStatus';
-        statusBadge.textContent = 'Steam++ 已注入 SteamPy · 正在检测横向区域';
-        statusBadge.style.cssText = [
-            'position:fixed',
-            'right:14px',
-            'bottom:14px',
-            'z-index:2147483647',
-            'padding:8px 12px',
-            'border:1px solid rgba(102,192,244,.65)',
-            'border-radius:6px',
-            'background:rgba(20,32,45,.94)',
-            'color:#c7e8ff',
-            'font:12px/1.4 Arial,sans-serif',
-            'box-shadow:0 2px 12px rgba(0,0,0,.35)',
-            'pointer-events:none',
-            'opacity:1',
-            'transition:opacity .3s'
-        ].join(';');
-        document.documentElement.appendChild(statusBadge);
-        setTimeout(() => {
-            if (!statusBadge) return;
-            statusBadge.style.opacity = '0';
-            setTimeout(() => {
-                if (statusBadge) statusBadge.remove();
-                statusBadge = null;
-            }, 350);
-        }, 6500);
-    }
-
-    function getHorizontalScrollTargets() {
-        const targets = new Set();
-        const root = document.scrollingElement || document.documentElement || document.body;
-
-        if (root && root.scrollWidth - root.clientWidth > MIN_OVERFLOW) {
-            targets.add(root);
-        }
-
-        for (const element of document.querySelectorAll('body *')) {
-            if (!(element instanceof HTMLElement)) continue;
-            const style = window.getComputedStyle(element);
-            if (!/(?:auto|scroll|overlay|hidden)/i.test(style.overflowX)) continue;
-            if (element.scrollWidth - element.clientWidth > MIN_OVERFLOW) {
-                targets.add(element);
-            }
-        }
-
-        return targets;
-    }
-
-    function scrollAllToRight() {
-        const targets = getHorizontalScrollTargets();
-        let found = targets.size;
-
-        for (const element of targets) {
-            const maxLeft = Math.max(0, element.scrollWidth - element.clientWidth);
-            const direction = window.getComputedStyle(element).direction;
-            // RTL 布局在 Chromium 中以 scrollLeft=0 表示最右侧。
-            element.scrollLeft = direction === 'rtl' ? 0 : maxLeft;
-        }
-
-        const root = document.scrollingElement || document.documentElement;
-        if (root && !targets.has(root)) {
-            const maxWindowLeft = Math.max(0, root.scrollWidth - window.innerWidth);
-            if (maxWindowLeft > MIN_OVERFLOW) {
-                const direction = window.getComputedStyle(root).direction;
-                window.scrollTo(direction === 'rtl' ? 0 : maxWindowLeft, window.scrollY || 0);
-                found++;
-            }
-        }
-
-        if (statusBadge) {
-            statusBadge.textContent = found > 0
-                ? 'Steam++ 已注入 · 检测到 ' + found + ' 个横向区域，已推至右侧'
-                : 'Steam++ 已注入 · 页面暂未发现可横向滚动区域';
-        }
-        return found;
-    }
-
-    function scheduleScroll() {
-        if (mutationTimer) clearTimeout(mutationTimer);
-        mutationTimer = setTimeout(scrollAllToRight, 120);
-    }
-
-    function start() {
-        showStatusBadge();
-        scrollAllToRight();
-        requestAnimationFrame(scrollAllToRight);
-
-        observer = new MutationObserver(scheduleScroll);
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['class', 'style']
-        });
-
-        [100, 250, 500, 900, 1400, 2200, 3500, 5500, 8000, 11000].forEach(delay => {
-            setTimeout(scrollAllToRight, delay);
-        });
-
-        // 只在页面初始加载期间自动调整，避免持续干扰用户操作。
-        setTimeout(() => {
-            if (observer) observer.disconnect();
-            observer = null;
-            if (mutationTimer) clearTimeout(mutationTimer);
-            mutationTimer = null;
-        }, 12000);
-
-        console.info('[Steam++] SteamPy 自动横向滚动模块已执行');
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', start, { once: true });
-    } else {
-        start();
-    }
 })();
