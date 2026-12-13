@@ -1,6 +1,6 @@
 # Steam Extension All-in-One
 
-将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.39**。
+将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.40**。
 
 > **脚本一和脚本二是二选一。不要同时启用，也不要同时安装两个版本。** 两个版本包含大量重复功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -10,7 +10,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.37（也可在 Tampermonkey 中运行）
+### 脚本二：Steam++ 快捷版 v2.40（也可在 Tampermonkey 中运行）
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -87,7 +87,7 @@
 2. 直接请求在线接口 `https://hltbapi.codepotatoes.de/steam/{AppID}`。
 3. 第一步未命中时，才检查脚本内嵌的人工核实地区版 AppID 关联表，依次请求同组其他地区 AppID；关联查询会校验返回的 HLTB ID，避免把不同游戏误认为同一款。
 
-当前内嵌 **16 组人工核实映射**，其中 **11 组包含多个关联 AppID**，另有 5 组为单 AppID 映射。重点覆盖已核实的轨迹系列、伊苏系列等地区版本关系。
+当前保留原有 **16 组地区版 AppID 映射**（11 组共享映射、5 组单 AppID 映射），并新增 OneShot 映射，合计 **17 项**。OneShot 使用 Steam AppID `420530` 对应 HLTB ID `36582`，与其他映射项目走同一套在线查询和 HLTB ID 校验流程。
 
 查询成功后，弹窗显示主线、主线 + 额外内容和 100% 完成时长，并提供 HLTB 游戏详情页链接。在线接口及关联 AppID 都未命中时，弹窗会显示未找到提示和「重新查询」按钮。
 
@@ -133,15 +133,15 @@
 | 脚本 | 当前版本 | 适用方式 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.12** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.39** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.40** | Steam++ 脚本配置 / Tampermonkey |
 
 本次更新：
 
-- 脚本二升级至 **v2.39**：彻底移除 HLTB 离线数据库、离线标题/别名匹配、CDN 下载与备用重试，以及 30 天 HLTB 数据缓存。
-- 保留在线 Steam AppID → HLTB API 查询，并内嵌 16 组人工核实的地区版 AppID 映射；关联查询只接受相同 HLTB ID 的结果。
+- 脚本二升级至 **v2.40**：保留 v2.39 移除离线数据库后的在线查询方案，并将 OneShot（Steam AppID `420530` → HLTB ID `36582`）加入统一映射校验表。
+- 原有 **16 组地区版 AppID 映射完整保留**；新增 OneShot 映射后共 17 项。所有映射仍通过在线 Steam AppID → HLTB API 查询，并校验 HLTB ID。
 - 保留 Steam 原生独立 CEF 弹窗、原有 HLTB 按钮位置与样式，以及 DLC 自动回退到本体 `fullgame.appid` 的处理。
 - 恢复 HLTB API 返回的封面图展示，并在弹窗右下角常驻 HLTB 入口：命中时直达对应游戏详情，未命中时保留 HLTB 官网入口。
-- 所有游戏（包括 OneShot）统一使用在线 AppID 查询和已核实的地区版关联查询，不再设置任何单款游戏的 HLTB ID 特例；只有查询命中后才直达对应游戏详情。
+- OneShot 不再使用独立直达逻辑；其 AppID 与 HLTB ID 纳入同一张映射表，按与其他项目相同的流程查询和校验。只有在线查询命中后才直达对应游戏详情。
 - 未命中时显示提示和「重新查询」按钮，右下角入口仍可打开 HLTB 官网。
 - 本次只更新脚本二；脚本一及脚本二的其他既有功能保持不变。
 
