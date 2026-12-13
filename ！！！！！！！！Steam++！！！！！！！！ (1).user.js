@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.47
+// @version      2.48
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -11,6 +11,8 @@
 // @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
+// @match        https://steampy.com/*
+// @match        https://www.steampy.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -326,6 +328,8 @@ steam-extension-all-in-one */
 
 (function() {
     'use strict';
+    // SteamPy 页面仅运行自动滚动模块，不启动 Steam 商店捆绑包扫描。
+    if (/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
     const FA_BUNDLE_CACHE_KEY = 'fa_bundle_cache';
     const FA_BUNDLE_CACHE_KEY_TIME = 'fa_bundle_cache_time';
     const FA_BUNDLE_CACHE_TTL = 48 * 60 * 60 * 1000;
@@ -1173,6 +1177,8 @@ steam-extension-all-in-one */
 
 (function() {
     'use strict';
+    // SteamPy 页面不启动 Steam 商店/愿望单查价模块。
+    if (/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
     if (window.hasCortanaRun) return;
     window.hasCortanaRun = true;
     console.log("Cortana V2.10 (油猴简化版): 引擎启动");
@@ -1565,4 +1571,96 @@ steam-extension-all-in-one */
             clear: both;
         }
     `);
+})();
+
+// ========== SteamPy 页面自动横向滚动 ==========
+(function() {
+    'use strict';
+
+    if (!/^(?:www\.)?steampy\.com$/i.test(location.hostname)) return;
+    if (!/^\/(?:hotGameDetail|cdkDetail)(?:\/|$)/i.test(location.pathname)) return;
+    if (window.__steamppSteampyAutoScrollStarted) return;
+    window.__steamppSteampyAutoScrollStarted = true;
+
+    const MIN_OVERFLOW = 6;
+    let mutationTimer = null;
+    let observer = null;
+
+    function getHorizontalScrollTargets() {
+        const targets = new Set();
+        const root = document.scrollingElement || document.documentElement || document.body;
+
+        // 页面自身的横向滚动条。
+        if (root && root.scrollWidth - root.clientWidth > MIN_OVERFLOW) {
+            targets.add(root);
+        }
+
+        // 页面内部使用横向滚动条的内容区域。
+        for (const element of document.querySelectorAll('body *')) {
+            if (!(element instanceof HTMLElement)) continue;
+            const style = window.getComputedStyle(element);
+            if (!/(?:auto|scroll|overlay|hidden)/i.test(style.overflowX)) continue;
+            if (element.scrollWidth - element.clientWidth > MIN_OVERFLOW) {
+                targets.add(element);
+            }
+        }
+
+        return targets;
+    }
+
+    function scrollAllToRight() {
+        for (const element of getHorizontalScrollTargets()) {
+            const maxLeft = Math.max(0, element.scrollWidth - element.clientWidth);
+            if (maxLeft > MIN_OVERFLOW) {
+                element.scrollLeft = maxLeft;
+            }
+        }
+
+        // 兼容由 window/document 承担横向滚动的页面。
+        const root = document.scrollingElement || document.documentElement;
+        if (root) {
+            const maxWindowLeft = Math.max(0, root.scrollWidth - window.innerWidth);
+            if (maxWindowLeft > MIN_OVERFLOW) {
+                window.scrollTo(maxWindowLeft, window.scrollY || 0);
+            }
+        }
+    }
+
+    function scheduleScroll() {
+        if (mutationTimer) clearTimeout(mutationTimer);
+        mutationTimer = setTimeout(scrollAllToRight, 120);
+    }
+
+    function start() {
+        scrollAllToRight();
+
+        // 等待页面异步内容和布局完成后再次滚动。
+        observer = new MutationObserver(scheduleScroll);
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'style']
+        });
+
+        [250, 600, 1200, 2200, 4000, 7000].forEach(delay => {
+            setTimeout(scrollAllToRight, delay);
+        });
+
+        // 仅在初始加载阶段自动调整，不持续干扰用户手动浏览。
+        setTimeout(() => {
+            if (observer) observer.disconnect();
+            observer = null;
+            if (mutationTimer) clearTimeout(mutationTimer);
+            mutationTimer = null;
+        }, 9000);
+
+        console.info('[Steam++] SteamPy 自动横向滚动已启动');
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+        start();
+    }
 })();
