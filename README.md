@@ -1,6 +1,6 @@
 # Steam Extension All-in-One
 
-将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.43**。
+将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.44**。
 
 > **脚本一和脚本二是二选一。不要同时启用，也不要同时安装两个版本。** 两个版本包含大量重复功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -10,7 +10,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.43（也可在 Tampermonkey 中运行）
+### 脚本二：Steam++ 快捷版 v2.44（也可在 Tampermonkey 中运行）
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -87,13 +87,16 @@
 2. 直接请求在线接口 `https://hltbapi.codepotatoes.de/steam/{AppID}`。
 3. Steam AppID 未命中时，检查脚本内嵌的人工核实映射表，依次请求同组其他地区 AppID；关联查询会校验返回的 HLTB ID。
 4. 对已有人工核实映射的游戏，仍按原逻辑使用映射中的 HLTB ID 请求 `https://hltbapi.codepotatoes.de/hltb/{HLTB ID}`；只有返回的 HLTB ID 与映射值一致才接受。
-5. 对**没有人工核实映射、Steam AppID 也未命中**的游戏，才启动 HLTB 英文名称搜索，从搜索结果中解析候选 ID；之后仍调用 `/hltb/{ID}` 新接口取回通关数据，并核对候选名称、返回名称和 ID。名称不吻合、年份明显不符或候选有歧义时不接受结果。名称搜索使用 HLTB 当前的内部搜索入口，需要先获取短期令牌；该入口不是 HLTB 官方公开 API，后续可能随网站调整。
+5. 对**没有人工核实映射、Steam AppID 也未命中**的游戏，才使用 HLTB 当前站内搜索接口按英文标题兜底。按完整标题、去掉常见版本后缀的标题和 Steam 页面标题依次搜索；搜索接口使用短期令牌，遇到 401/403 会重新取令牌，限流/服务器错误只有限重试。
+6. 搜索得到唯一且名称/年份符合的候选后，再用 `/hltb/{ID}` 取通关数据并核对 ID、名称。若有多个候选则让用户选择；若没有结果或搜索接口不可用，则显示可复制的英文名称和 HLTB 官网入口，不把搜索失败误报成游戏不存在。
+
+> HLTB 站内搜索接口是网站内部接口，不是官方公开 API；网站改版或网络验证可能导致搜索失败。此时仍保留手动搜索入口。
 
 当前保留原有 **16 组地区版 AppID 映射**（11 组共享映射、5 组单 AppID 映射），并保留 OneShot 映射，合计 **17 个 HLTB 分组**。本轮在既有分组中补齐两组欧美版 AppID：零之轨迹：改 / Trails from Zero（HLTB ID `10599`，AppID `1457520`、`1668510`）和 Ys IX -Monstrum NOX-（HLTB ID `70939`，AppID `1351630`、`1732330`）。OneShot 仍使用 Steam AppID `420530` 对应 HLTB ID `36582`。
 
-查询成功后，弹窗显示主线、主线 + 额外内容和 100% 完成时长，并提供 HLTB 游戏详情页链接。在线接口、地区版映射回退和无映射游戏的英文名称搜索都未能找到可确认的结果时，弹窗会显示未找到提示和「重新查询」按钮。
+查询成功后，弹窗显示主线、主线 + 额外内容和 100% 完成时长，并提供 HLTB 游戏详情页链接。在线接口、地区版映射回退和无映射游戏的英文名称搜索都未能找到可确认的结果时，弹窗会显示可复制的英文名称、HLTB 官网手动搜索入口和「重新查询」按钮；候选存在歧义时则由用户选择。
 
-**脚本二不再包含 HLTB 离线数据库**：仓库不再携带本地时长分片、AppID 分片、别名索引或数据生成脚本；运行时也不会下载 jsDelivr/Fastly 数据、使用离线标题匹配或保存 30 天 HLTB 数据缓存。在线接口不可用、英文名称搜索失败或无法确认唯一游戏候选时，该次查询仍可能无法显示通关时长。脚本二同时提供 **SteamDB** 快捷按钮。
+**脚本二不再包含 HLTB 离线数据库**：仓库不再携带本地时长分片、AppID 分片、别名索引或数据生成脚本；运行时也不会下载 jsDelivr/Fastly 数据、使用离线标题匹配或保存 30 天 HLTB 数据缓存。在线接口不可用、英文名称搜索失败或无法确认唯一游戏候选时，该次查询仍可能无法显示通关时长，但会保留手动搜索入口。脚本二同时提供 **SteamDB** 快捷按钮。
 
 ### 4. PY 查价助手（SteamPy）
 
@@ -135,11 +138,12 @@
 | 脚本 | 当前版本 | 适用方式 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.12** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.43** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.44** | Steam++ 脚本配置 / Tampermonkey |
 
 本次更新：
 
-- 脚本二升级至 **v2.43**：保留已映射游戏的 HLTB ID 回退；另外为**没有人工核实映射且 Steam AppID 查询未命中**的游戏增加英文名称搜索兜底。搜索结果只用于取得候选 HLTB ID，通关数据仍由 `/hltb/{id}` 新接口获取，并核对名称、ID 和发行年份；候选不明确时不强行匹配。
+- 脚本二升级至 **v2.44**：保留已映射游戏的 HLTB ID 回退；另外为**没有人工核实映射且 Steam AppID 查询未命中**的游戏增加英文名称搜索兜底。搜索结果只用于取得候选 HLTB ID，通关数据仍由 `/hltb/{id}` 新接口获取，并核对名称、ID 和发行年份；候选不明确时不强行匹配。
+- 脚本二升级至 **v2.44**：加固无映射游戏的 HLTB 名称搜索兜底，按完整英文名、常见版本后缀清理标题和 Steam 页面标题依次搜索；采用短期令牌缓存、403 后刷新令牌及有限重试。唯一候选仍须经 `/hltb/{id}` 核对；多个候选交给用户选择，搜索不可用或无结果时提供可复制名称和官网手动搜索入口。
 - 原有 **16 组地区版 AppID 映射完整保留**；OneShot 保留为第 17 个 HLTB 分组。Steam AppID 及地区关联查询后，所有映射项目还会尝试通过 `/hltb/{id}` 取回详情和通关时间；仅接受匹配预期 HLTB ID 的结果。
 - 保留 Steam 原生独立 CEF 弹窗、原有 HLTB 按钮位置与样式，以及 DLC 自动回退到本体 `fullgame.appid` 的处理。
 - 恢复 HLTB API 返回的封面图展示，并在弹窗右下角常驻 HLTB 入口：命中时直达对应游戏详情，未命中时保留 HLTB 官网入口。
