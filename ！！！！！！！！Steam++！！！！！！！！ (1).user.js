@@ -3,18 +3,15 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.47
+// @version      2.53
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
-// @match        *://store.steampowered.com/app/*
-// @match        *://store.steampowered.com/wishlist/*
 // @match        https://steamcommunity.com/*
 // @match        *://store.steampowered.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
-// @grant        GM_deleteValue
 // @grant        GM_addStyle
 // @connect      augmentedsteam.com
 // @connect      bartervg.com
@@ -23,9 +20,6 @@
 // @connect      store.steampowered.com
 // @run-at       document-end
 // ==/UserScript==
-/*不会写代码没精力维护*/
-
-
 /*team‑Extension‑All‑in‑One
 A userscript (Tampermonkey / Violentmonkey) that adds various quality‑of‑life improvements for the Steam web store and community pages.
 
@@ -70,7 +64,7 @@ steam-extension-all-in-one */
 (function() {
     'use strict';
     if (!location.href.includes("/wishlist/")) return;
-    const DEFAULT_COUNTRY = 'cn';
+    const currentCountry = 'cn';
     const CURRENCY_SYMBOLS = {
         'CNY': '¥', 'JPY': '¥', 'TRY': 'TL', 'USD': '$', 'HKD': 'HK$',
     };
@@ -80,7 +74,6 @@ steam-extension-all-in-one */
         const sym = getSymbol(currency);
         return (currency === 'JPY') ? sym + Math.round(amount) : sym + amount.toFixed(2);
     };
-    let currentCountry = DEFAULT_COUNTRY;
     function fetchPrices(apps, subs, bundles, country) {
         const data = {
             country,
@@ -130,6 +123,31 @@ steam-extension-all-in-one */
             史低 <span style="font-size:14px; color:#acf;">${lowPriceStr}</span> ${discount} <span style="font-size:14px; color:#acf;">(${dateStr})</span>
         `;
         return div;
+    }
+
+    function insertWishlistPrice(row, info) {
+        if (!row || !info || !info.lowest || !info.lowest.price) return;
+        const old = row.querySelector('.game_lowest_price');
+        if (old) old.remove();
+
+        const div = createPriceElement(info);
+        div.style.cssText = 'font-size:12px; color:#acf; display:inline-block; margin-left:auto; padding-left:12px; flex-shrink:0; vertical-align:middle; white-space:nowrap;';
+
+        const mainContainer = row.querySelector('div.lZzQoZsDjew-');
+        if (mainContainer) {
+            mainContainer.appendChild(div);
+            return;
+        }
+
+        const bottomContainer = row.querySelector('div.E4PXslhR-fI-');
+        if (bottomContainer) {
+            const pyButton = bottomContainer.querySelector('.py-check-btn');
+            if (pyButton) pyButton.insertAdjacentElement('afterend', div);
+            else bottomContainer.appendChild(div);
+            return;
+        }
+
+        row.insertBefore(div, row.firstChild);
     }
     let wishlistPricesCache = {};
     let allLoadedIds = new Set();
@@ -245,28 +263,7 @@ steam-extension-all-in-one */
             const match = link.href.match(/(app|sub|bundle)\/(\d+)/);
             if (!match) return;
             const key = `${match[1]}/${match[2]}`;
-            const info = wishlistPricesCache[key];
-            if (!info || !info.lowest || !info.lowest.price) return;
-            const old = row.querySelector('.game_lowest_price');
-            if (old) old.remove();
-            const div = createPriceElement(info);
-            div.style.cssText = 'font-size:12px; color:#acf; display:inline-block; margin-left:auto; padding-left:12px; flex-shrink:0; vertical-align:middle; white-space:nowrap;';
-            const targetContainer = row.querySelector('div.lZzQoZsDjew-');
-            if (targetContainer) {
-                targetContainer.appendChild(div);
-            } else {
-                const bottomContainer = row.querySelector('div.E4PXslhR-fI-');
-                if (bottomContainer) {
-                    const blueBtn = bottomContainer.querySelector('div[style*="PY查价"]');
-                    if (blueBtn) {
-                        blueBtn.insertAdjacentElement('afterend', div);
-                    } else {
-                        bottomContainer.appendChild(div);
-                    }
-                } else {
-                    row.insertBefore(div, row.firstChild);
-                }
-            }
+            insertWishlistPrice(row, wishlistPricesCache[key]);
         });
     }
     function restoreMissingFromCache() {
@@ -278,26 +275,10 @@ steam-extension-all-in-one */
             const match = link.href.match(/(app|sub|bundle)\/(\d+)/);
             if (!match) return;
             const key = `${match[1]}/${match[2]}`;
-            const info = wishlistPricesCache[key];
-            if (info && info.lowest && info.lowest.price) {
-                const div = createPriceElement(info);
-                div.style.cssText = 'font-size:12px; color:#acf; display:inline-block; margin-left:auto; padding-left:12px; flex-shrink:0; vertical-align:middle; white-space:nowrap;';
-                const targetContainer = row.querySelector('div.lZzQoZsDjew-');
-                if (targetContainer) {
-                    targetContainer.appendChild(div);
-                } else {
-                    const bottomContainer = row.querySelector('div.E4PXslhR-fI-');
-                    if (bottomContainer) {
-                        bottomContainer.appendChild(div);
-                    } else {
-                        row.insertBefore(div, row.firstChild);
-                    }
-                }
-            }
+            insertWishlistPrice(row, wishlistPricesCache[key]);
         });
     }
     function refreshWishlistPrices() {
-        currentCountry = 'cn';
         allLoadedIds.clear();
         pendingIds.clear();
         wishlistPricesCache = {};
@@ -333,7 +314,7 @@ steam-extension-all-in-one */
     let faBundleLoading = false;
     function getBundleCount(appId) {
         if (!faBundleData || !appId) return 0;
-        var entry = faBundleData[String(appId)];
+        const entry = faBundleData[String(appId)];
         return entry ? (entry.bundles || 0) : 0;
     }
     function faLoadBundleData() {
@@ -518,7 +499,6 @@ steam-extension-all-in-one */
             if (el.tagName === 'A' && !el.querySelector('img')) return;
             // 数据晚于卡片加载时，后续扫描仍会尝试补上标记。
             addBundleFlag(el);
-            if (el.querySelector('.fa-bundle-flag')) el.dataset.faBundleScanned = '1';
         });
     }
 
@@ -595,6 +575,7 @@ steam-extension-all-in-one */
             const price = fmt(l.price.amount, l.price.currency);
             const disc = l.cut ? '-' + l.cut + '%' : '';
             const span = document.createElement('span');
+            span.className = 'fa-single-page-lowest';
             span.style.cssText = 'display:inline-block;margin-left:15px;font-size:14px;color:#acf;white-space:nowrap;vertical-align:middle;';
             span.textContent = `史低 ${price} ${disc} (${date})`;
             title.appendChild(span);
@@ -1090,6 +1071,7 @@ steam-extension-all-in-one */
                 const runQuery = async () => {
                     if (!resultWindow || resultWindow.closed) return;
                     let displayName = initialName || ('Steam AppID ' + appid);
+                    let verifiedGroup = null;
                     renderHltbPopup(resultWindow, { query: displayName, loading: true });
 
                     try {
@@ -1108,7 +1090,7 @@ steam-extension-all-in-one */
                         if (!resultWindow || resultWindow.closed) return;
                         hltbBtn.title = '正在按 Steam AppID 查询 HLTB：' + displayName;
 
-                        const verifiedGroup = getHltbVerifiedAppIdGroup(targetAppId);
+                        verifiedGroup = getHltbVerifiedAppIdGroup(targetAppId);
                         let game = await fetchHltbBySteamAppId(targetAppId);
 
                         // 对已核实的地区版映射，直查结果也必须与对应 HLTB ID 一致。
@@ -1137,8 +1119,6 @@ steam-extension-all-in-one */
                                 : '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。';
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
-                                hltbId: verifiedGroup ? verifiedGroup[0] : null,
-                                notFound: true,
                                 message: fallbackMessage,
                                 onRetry: runQuery
                             });
@@ -1149,7 +1129,6 @@ steam-extension-all-in-one */
                         if (resultWindow && !resultWindow.closed) {
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
-                                hltbId: verifiedGroup ? verifiedGroup[0] : null,
                                 error: error && error.message ? error.message : 'HLTB 查询失败',
                                 onRetry: runQuery
                             });
@@ -1175,7 +1154,7 @@ steam-extension-all-in-one */
     'use strict';
     if (window.hasCortanaRun) return;
     window.hasCortanaRun = true;
-    console.log("Cortana V2.10 (油猴简化版): 引擎启动");
+    console.log('[Steam++ PY查价] 模块已启动');
     const API_PY_STORE = "https://steampy.com/xboot/common/plugIn/getGame";
     const API_PY_SEARCH = "https://steampy.com/xboot/usSteamGame/saleKeyByName";
     const API_STEAM_DETAILS = "https://store.steampowered.com/api/appdetails";
@@ -1185,7 +1164,7 @@ steam-extension-all-in-one */
             const urlObj = new URL(url);
             const isAllowed = ALLOWED_DOMAINS.some(domain => urlObj.hostname === domain || urlObj.hostname.endsWith('.' + domain));
             if (!isAllowed) {
-                console.error(`[Cortana] 拦截非法请求: ${url}`);
+                console.error(`[Steam++ PY查价] 拦截非法请求: ${url}`);
                 callback(null);
                 return;
             }
@@ -1198,7 +1177,7 @@ steam-extension-all-in-one */
             url: url,
             onload: function(response) {
                 if (response.status < 200 || response.status >= 300) {
-                    console.warn('[Cortana] HTTP ' + response.status);
+                    console.warn('[Steam++ PY查价] HTTP ' + response.status);
                     callback(null);
                     return;
                 }
@@ -1206,16 +1185,16 @@ steam-extension-all-in-one */
                     const data = JSON.parse(response.responseText);
                     callback(data);
                 } catch (e) {
-                    console.error('[Cortana] JSON解析失败', e);
+                    console.error('[Steam++ PY查价] JSON解析失败', e);
                     callback(null);
                 }
             },
             onerror: function(err) {
-                console.error('[Cortana] 请求失败', err);
+                console.error('[Steam++ PY查价] 请求失败', err);
                 callback(null);
             },
             ontimeout: function() {
-                console.error('[Cortana] 请求超时');
+                console.error('[Steam++ PY查价] 请求超时');
                 callback(null);
             },
             timeout: 10000
@@ -1322,9 +1301,7 @@ steam-extension-all-in-one */
         if (key > 0 && gameId) {
             html += `<a href="https://steampy.com/cdkDetail?name=cn&gameId=${gameId}" target="_blank" rel="noopener noreferrer" class="buy-btn" style="background:#2a475e; color:#fff; padding:2px 8px; border-radius:2px; text-decoration:none; font-size:12px;">CDK购买</a>`;
         }
-        if (dai === 0 && key === 0) {
-            html += `<span style="color:#888;">无购买选项</span>`;
-        } else if (!gameId) {
+        if (!gameId) {
             html += `<span style="color:#888;">无有效购买链接</span>`;
         }
         html += `</div></div>`;
@@ -1558,11 +1535,6 @@ steam-extension-all-in-one */
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(-5px); }
             to { opacity: 1; transform: translateY(0); }
-        }
-        .wishlist_row .cortana-price-box {
-            margin: 6px 20px 6px 20px;
-            border-color: #66c0f4;
-            clear: both;
         }
     `);
 })();
