@@ -862,7 +862,7 @@ steam-extension-all-in-one */
 
     // 仅供“没有人工核实映射、Steam AppID 查询也失败”的游戏使用。
     // 先用 Steam 英文标题从 HLTB 搜索目录取候选 ID，再通过 codepotatoes 的 /hltb/{id} 取正式详情。
-    let hltbSearchTokenValue = '';
+    let hltbSearchTokenValue = null;
     let hltbSearchTokenExpiresAt = 0;
     let hltbSearchTokenPromise = null;
 
@@ -917,7 +917,7 @@ steam-extension-all-in-one */
 
     async function getHltbSearchToken(forceRefresh) {
         if (forceRefresh) {
-            hltbSearchTokenValue = '';
+            hltbSearchTokenValue = null;
             hltbSearchTokenExpiresAt = 0;
         }
         if (hltbSearchTokenValue && Date.now() < hltbSearchTokenExpiresAt) {
@@ -936,13 +936,13 @@ steam-extension-all-in-one */
             const token = data && typeof data.token === 'string' ? data.token : '';
             if (!token) return null;
 
-            hltbSearchTokenValue = token;
-            hltbSearchTokenExpiresAt = Date.now() + 45 * 60 * 1000;
-            return {
+            hltbSearchTokenValue = {
                 token: token,
                 hpKey: typeof data.hpKey === 'string' ? data.hpKey : '',
                 hpVal: typeof data.hpVal === 'string' ? data.hpVal : ''
             };
+            hltbSearchTokenExpiresAt = Date.now() + 45 * 60 * 1000;
+            return hltbSearchTokenValue;
         })();
 
         try {
