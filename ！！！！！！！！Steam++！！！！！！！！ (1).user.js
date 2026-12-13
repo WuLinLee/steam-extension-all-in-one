@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.42
+// @version      2.43
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -20,6 +20,7 @@
 // @connect      bartervg.com
 // @connect      steampy.com
 // @connect      hltbapi.codepotatoes.de
+// @connect      howlongtobeat.com
 // @connect      store.steampowered.com
 // @run-at       document-end
 // ==/UserScript==
@@ -858,6 +859,271 @@ steam-extension-all-in-one */
         });
     }
 
+
+    // 仅供“没有人工核实映射、Steam AppID 查询也失败”的游戏使用。
+    // 先用 Steam 英文标题从 HLTB 搜索目录取候选 ID，再通过 codepotatoes 的 /hltb/{id} 取正式详情。
+    let hltbSearchTokenValue = '';
+    let hltbSearchTokenExpiresAt = 0;
+    let hltbSearchTokenPromise = null;
+
+    function requestHltbSearchJson(method, url, body, extraHeaders) {
+        return new Promise(resolve => {
+            let finished = false;
+            const finish = value => {
+                if (finished) return;
+                finished = true;
+                resolve(value);
+            };
+
+            if (typeof GM_xmlhttpRequest !== 'function') {
+                finish(null);
+                return;
+            }
+
+            const headers = Object.assign({
+                Accept: 'application/json',
+                Referer: 'https://howlongtobeat.com/',
+                Origin: 'https://howlongtobeat.com'
+            }, extraHeaders || {});
+            const options = {
+                method: method,
+                url: url,
+                headers: headers,
+                timeout: 7000,
+                onload: response => {
+                    let data = null;
+                    try {
+                        data = JSON.parse(response.responseText || '{}');
+                    } catch (error) { }
+                    finish({ status: Number(response.status || 0), data: data });
+                },
+                onerror: () => finish(null),
+                ontimeout: () => finish(null),
+                onabort: () => finish(null)
+            };
+
+            if (body != null) {
+                options.data = JSON.stringify(body);
+                headers['Content-Type'] = 'application/json';
+            }
+
+            try {
+                GM_xmlhttpRequest(options);
+            } catch (error) {
+                finish(null);
+            }
+        });
+    }
+
+    async function getHltbSearchToken(forceRefresh) {
+        if (forceRefresh) {
+            hltbSearchTokenValue = '';
+            hltbSearchTokenExpiresAt = 0;
+        }
+        if (hltbSearchTokenValue && Date.now() < hltbSearchTokenExpiresAt) {
+            return hltbSearchTokenValue;
+        }
+        if (hltbSearchTokenPromise) return hltbSearchTokenPromise;
+
+        hltbSearchTokenPromise = (async () => {
+            const response = await requestHltbSearchJson(
+                'GET',
+                'https://howlongtobeat.com/api/search/site/init?t=' + Date.now(),
+                null,
+                { Accept: 'application/json' }
+            );
+            const data = response && response.status === 200 ? response.data : null;
+            const token = data && typeof data.token === 'string' ? data.token : '';
+            if (!token) return null;
+
+            hltbSearchTokenValue = token;
+            hltbSearchTokenExpiresAt = Date.now() + 45 * 60 * 1000;
+            return {
+                token: token,
+                hpKey: typeof data.hpKey === 'string' ? data.hpKey : '',
+                hpVal: typeof data.hpVal === 'string' ? data.hpVal : ''
+            };
+        })();
+
+        try {
+            return await hltbSearchTokenPromise;
+        } finally {
+            hltbSearchTokenPromise = null;
+        }
+    }
+
+    function buildHltbNameSearchPayload(title, token) {
+        const emptyFilter = () => ({ mode: 'include', values: [] });
+        const payload = {
+            searchType: 'games',
+            searchTerms: String(title || '').trim().split(/\\s+/).filter(Boolean).slice(0, 12),
+            searchPage: 1,
+            size: 25,
+            searchOptions: {
+                games: {
+                    userId: 0,
+                    platform: { mode: 'include', values: [] },
+                    sortCategory: 'popular',
+                    rangeCategory: 'main',
+                    rangeTime: { min: null, max: null },
+                    gameplay: {
+                        perspective: emptyFilter(),
+                        flow: emptyFilter(),
+                        genre: emptyFilter()
+                    },
+                    year: emptyFilter(),
+                    modifier: ''
+                },
+                users: { sortCategory: 'postcount' },
+                lists: { sortCategory: 'follows' },
+                filter: '',
+                sort: 0,
+                randomizer: 0
+            },
+            useCache: true
+        };
+        if (token && token.hpKey && token.hpVal) {
+            payload[token.hpKey] = token.hpVal;
+        }
+        return payload;
+    }
+
+    function normalizeHltbSearchTitle(value) {
+        return String(value || '')
+            .toLowerCase()
+            .replace(/[’'\u2018\u2019]/g, '')
+            .replace(/&/g, ' and ')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .replace(/\\s+/g, ' ')
+            .trim();
+    }
+
+    function stripHltbEditionSuffix(value) {
+        return String(value || '').replace(
+            /\\b(definitive edition|complete edition|ultimate edition|deluxe edition|enhanced edition|special edition|gold edition|game of the year edition|goty edition|anniversary edition|remastered|remaster|director s cut|collectors edition)\\s*$/,
+            ''
+        ).trim();
+    }
+
+    function areHltbSearchNamesEquivalent(left, right) {
+        const a = normalizeHltbSearchTitle(left);
+        const b = normalizeHltbSearchTitle(right);
+        if (!a || !b) return false;
+        if (a === b) return true;
+        return stripHltbEditionSuffix(a) === b || stripHltbEditionSuffix(b) === a;
+    }
+
+    function getHltbReleaseYear(value) {
+        const match = String(value || '').match(/\\b(19|20)\\d{2}\\b/);
+        return match ? Number(match[0]) : null;
+    }
+
+    async function searchHltbGameByName(title, steamReleaseDate) {
+        const query = String(title || '').trim();
+        if (!query) return null;
+
+        let token = await getHltbSearchToken(false);
+        if (!token) return null;
+
+        const sendSearch = async currentToken => {
+            const headers = { 'x-auth-token': currentToken.token };
+            if (currentToken.hpKey && currentToken.hpVal) {
+                headers['x-hp-key'] = currentToken.hpKey;
+                headers['x-hp-val'] = currentToken.hpVal;
+            }
+            return requestHltbSearchJson(
+                'POST',
+                'https://howlongtobeat.com/api/search/site',
+                buildHltbNameSearchPayload(query, currentToken),
+                headers
+            );
+        };
+
+        let response = await sendSearch(token);
+        if (response && (response.status === 401 || response.status === 403)) {
+            token = await getHltbSearchToken(true);
+            if (token) response = await sendSearch(token);
+        }
+        if (!response || response.status !== 200 ||
+            !response.data || !Array.isArray(response.data.data)) {
+            return null;
+        }
+
+        const queryYear = getHltbReleaseYear(steamReleaseDate);
+        const candidates = [];
+        for (const item of response.data.data) {
+            if (!item || !Number.isSafeInteger(Number(item.game_id)) || Number(item.game_id) <= 0) continue;
+
+            const gameType = String(item.game_type || '').toLowerCase();
+            if (gameType && gameType !== 'game') continue;
+
+            const canonicalName = String(item.game_name || '').trim();
+            if (!canonicalName) continue;
+
+            const aliases = [String(item.game_alias || '')]
+                .concat(String(item.game_alias || '').split(/[;|\\n]+/))
+                .map(value => value.trim())
+                .filter(Boolean);
+            const matchNames = [canonicalName].concat(aliases);
+            const queryNormalized = normalizeHltbSearchTitle(query);
+            let matchScore = 0;
+
+            for (const name of matchNames) {
+                const normalized = normalizeHltbSearchTitle(name);
+                if (!normalized) continue;
+                if (normalized === queryNormalized) matchScore = Math.max(matchScore, 3);
+                else if (areHltbSearchNamesEquivalent(query, normalized)) {
+                    matchScore = Math.max(matchScore, 2);
+                }
+            }
+            if (!matchScore) continue;
+
+            const releaseYear = Number(item.release_world) || null;
+            const yearDistance = queryYear && releaseYear
+                ? Math.abs(queryYear - releaseYear)
+                : 99;
+            // 名称完全对应时允许发行年份存在小幅差异；年份相差过大则不冒险匹配。
+            if (queryYear && releaseYear && yearDistance > 2) continue;
+
+            candidates.push({
+                id: Number(item.game_id),
+                name: canonicalName,
+                releaseYear: releaseYear,
+                matchScore: matchScore,
+                yearDistance: yearDistance
+            });
+        }
+
+        if (!candidates.length) return null;
+        candidates.sort((a, b) =>
+            b.matchScore - a.matchScore || a.yearDistance - b.yearDistance
+        );
+
+        const best = candidates[0];
+        const second = candidates.find(candidate => candidate.id !== best.id);
+        if (second && second.matchScore === best.matchScore &&
+            second.yearDistance === best.yearDistance) {
+            // 两个候选同样符合时不擅自挑选，避免把时长配给另一款游戏。
+            return null;
+        }
+        return best;
+    }
+
+    async function fetchHltbByNameFallback(title, steamReleaseDate, requestedSteamAppId) {
+        const candidate = await searchHltbGameByName(title, steamReleaseDate);
+        if (!candidate) return null;
+
+        const result = await fetchHltbByHltbId(candidate.id, requestedSteamAppId);
+        if (!result || Number(result.hltbId) !== candidate.id ||
+            !areHltbSearchNamesEquivalent(result.title, candidate.name)) {
+            return null;
+        }
+
+        result.source = 'hltb-name-search-id-api';
+        result.hltbSearchName = candidate.name;
+        return result;
+    }
+
     function fetchHltbBySteamAppId(targetAppId) {
         const steamAppId = String(targetAppId == null ? '' : targetAppId).trim();
         if (!/^\d+$/.test(steamAppId)) return Promise.resolve(null);
@@ -1073,6 +1339,7 @@ steam-extension-all-in-one */
                         const details = await fetchAppDetails(appid);
                         displayName = (details && details.name) || displayName;
                         let targetAppId = appid;
+                        let releaseDate = details && details.releaseDate;
 
                         // DLC 自动回退到 Steam /api/appdetails 返回的本体 fullgame.appid。
                         if (details && details.type === 'dlc' && details.fullgame) {
@@ -1080,6 +1347,7 @@ steam-extension-all-in-one */
                             const parentDetails = await fetchAppDetails(targetAppId);
                             displayName = (parentDetails && parentDetails.name)
                                 || details.fullgame.name || displayName;
+                            releaseDate = (parentDetails && parentDetails.releaseDate) || releaseDate;
                         }
 
                         if (!resultWindow || resultWindow.closed) return;
@@ -1104,6 +1372,12 @@ steam-extension-all-in-one */
                             game = await fetchHltbByHltbId(verifiedGroup[0], targetAppId);
                         }
 
+                        // 没有人工核实映射的游戏，只有 Steam AppID 查询失败后才进行英文名称兜底搜索。
+                        // 搜索只负责取得候选 HLTB ID；通关数据仍必须由 /hltb/{id} 新接口返回。
+                        if (!game && !verifiedGroup) {
+                            game = await fetchHltbByNameFallback(displayName, releaseDate, targetAppId);
+                        }
+
                         if (!resultWindow || resultWindow.closed) return;
                         if (game) {
                             renderHltbPopup(resultWindow, { query: displayName, game: game });
@@ -1111,7 +1385,7 @@ steam-extension-all-in-one */
                         } else {
                             const fallbackMessage = verifiedGroup
                                 ? 'Steam AppID 查询未取得通关数据；已核实 HLTB ID，但在线详情接口暂时没有返回可用时长。'
-                                : '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。';
+                                : 'Steam AppID 未命中，HLTB 英文名称搜索也未能找到可核实的游戏条目或通关数据。';
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 hltbId: verifiedGroup ? verifiedGroup[0] : null,
