@@ -1552,7 +1552,6 @@ steam-extension-all-in-one */
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 hltbId: verifiedGroup ? verifiedGroup[0] : null,
-                                hltbUrl: candidates.length ? HLTB_ORIGIN + '/game/' + candidates[0].id : null,
                                 message: fallbackMessage,
                                 candidates: candidates,
                                 onRetry: runQuery,
