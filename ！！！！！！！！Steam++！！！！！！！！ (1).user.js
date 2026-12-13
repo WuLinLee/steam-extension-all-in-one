@@ -738,17 +738,6 @@ steam-extension-all-in-one */
         [156025, [3375780, 3447040]]
     ];
 
-    // 已核实的单独游戏条目：OneShot（Steam AppID 420530 -> HLTB ID 36582）。
-    // 该记录只保证可直达 HLTB 条目；在线接口未返回时长时不编造时长数据。
-    const HLTB_DIRECT_GAME_IDS = {
-        420530: 36582
-    };
-
-    function getHltbDirectGameId(targetAppId) {
-        const appId = Number(targetAppId);
-        return Number.isSafeInteger(appId) ? HLTB_DIRECT_GAME_IDS[appId] || null : null;
-    }
-
     function getHltbVerifiedAppIdGroup(targetAppId) {
         const appId = Number(targetAppId);
         if (!Number.isSafeInteger(appId) || appId <= 0) return null;
@@ -1078,33 +1067,19 @@ steam-extension-all-in-one */
                             renderHltbPopup(resultWindow, { query: displayName, game: game });
                             hltbBtn.title = 'HLTB：' + game.title;
                         } else {
-                            const knownHltbId = getHltbDirectGameId(targetAppId);
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 notFound: true,
-                                hltbId: knownHltbId,
-                                hltbUrl: knownHltbId
-                                    ? HLTB_ORIGIN + '/game/' + knownHltbId
-                                    : HLTB_ORIGIN + '/',
-                                message: knownHltbId
-                                    ? '在线接口没有返回这款游戏的通关时长；可以使用右下角入口直接打开已核实的 HLTB 游戏条目。'
-                                    : '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。',
+                                message: '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。',
                                 onRetry: runQuery
                             });
-                            hltbBtn.title = knownHltbId
-                                ? 'HLTB 时长未返回；已保留游戏详情入口'
-                                : 'HLTB 未找到';
+                            hltbBtn.title = 'HLTB 未找到';
                         }
                     } catch (error) {
                         console.warn('[Steam++ HLTB] 在线查询失败：', error);
                         if (resultWindow && !resultWindow.closed) {
-                            const knownHltbId = getHltbDirectGameId(appid);
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
-                                hltbId: knownHltbId,
-                                hltbUrl: knownHltbId
-                                    ? HLTB_ORIGIN + '/game/' + knownHltbId
-                                    : HLTB_ORIGIN + '/',
                                 error: error && error.message ? error.message : 'HLTB 查询失败',
                                 onRetry: runQuery
                             });
