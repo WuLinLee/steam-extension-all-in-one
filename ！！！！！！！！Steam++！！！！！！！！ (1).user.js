@@ -860,7 +860,7 @@ steam-extension-all-in-one */
 
     function fetchHltbBySteamAppId(targetAppId) {
         const steamAppId = String(targetAppId == null ? '' : targetAppId).trim();
-        if (!/^\\d+$/.test(steamAppId)) return Promise.resolve(null);
+        if (!/^\d+$/.test(steamAppId)) return Promise.resolve(null);
         return fetchHltbByApiPath(
             'steam/' + encodeURIComponent(steamAppId),
             steamAppId,
@@ -872,7 +872,7 @@ steam-extension-all-in-one */
 
     function fetchHltbByHltbId(targetHltbId, requestedSteamAppId) {
         const hltbId = String(targetHltbId == null ? '' : targetHltbId).trim();
-        if (!/^\\d+$/.test(hltbId)) return Promise.resolve(null);
+        if (!/^\d+$/.test(hltbId)) return Promise.resolve(null);
         return fetchHltbByApiPath(
             'hltb/' + encodeURIComponent(hltbId),
             requestedSteamAppId,
