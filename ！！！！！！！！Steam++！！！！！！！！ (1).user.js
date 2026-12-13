@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.50
+// @version      2.47
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -1565,70 +1565,4 @@ steam-extension-all-in-one */
             clear: both;
         }
     `);
-})();
-
-
-// ========== SteamPy 详情页宽窗口打开（不依赖 SteamPy 页面注入） ==========
-(function() {
-    'use strict';
-
-    if (!/^(?:store\.steampowered\.com|steamcommunity\.com)$/i.test(location.hostname)) return;
-
-    const STEAMPY_HOSTS = new Set(['steampy.com', 'www.steampy.com']);
-    const DETAIL_PATH = /^\/(?:hotGameDetail|cdkDetail|balanceBuyDetail)(?:\/|$)/i;
-
-    function getPopupSize() {
-        const screenWidth = Number(window.screen && window.screen.availWidth) || 1366;
-        const screenHeight = Number(window.screen && window.screen.availHeight) || 768;
-
-        // 尽量使用屏幕可用区域，避免 Steam CEF 默认小弹窗造成内容横向溢出。
-        const width = Math.max(800, Math.min(1920, screenWidth - 48));
-        const height = Math.max(600, Math.min(1200, screenHeight - 72));
-
-        return {
-            width,
-            height,
-            left: Math.max(0, Math.round((screenWidth - width) / 2)),
-            top: Math.max(0, Math.round((screenHeight - height) / 2))
-        };
-    }
-
-    document.addEventListener('click', function(event) {
-        if (event.defaultPrevented || event.button !== 0) return;
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-
-        const target = event.target;
-        const link = target instanceof Element ? target.closest('a[href]') : null;
-        if (!link || link.target === '_self') return;
-
-        let url;
-        try {
-            url = new URL(link.href, location.href);
-        } catch (_) {
-            return;
-        }
-
-        if (!STEAMPY_HOSTS.has(url.hostname.toLowerCase()) || !DETAIL_PATH.test(url.pathname)) return;
-
-        const size = getPopupSize();
-        const features = [
-            'popup=yes',
-            'resizable=yes',
-            'scrollbars=yes',
-            'toolbar=yes',
-            'location=yes',
-            'width=' + size.width,
-            'height=' + size.height,
-            'left=' + size.left,
-            'top=' + size.top
-        ].join(',');
-
-        // 在点击事件内同步打开，保留浏览器的用户手势授权。
-        // 若宿主不支持窗口尺寸参数，则由原链接继续按默认方式打开。
-        const popup = window.open(url.href, '_blank', features);
-        if (popup) {
-            event.preventDefault();
-            try { popup.focus(); } catch (_) {}
-        }
-    }, true);
 })();
