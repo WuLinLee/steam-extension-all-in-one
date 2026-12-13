@@ -956,7 +956,7 @@ steam-extension-all-in-one */
         const emptyFilter = () => ({ mode: 'include', values: [] });
         const payload = {
             searchType: 'games',
-            searchTerms: String(title || '').trim().split(/\\s+/).filter(Boolean).slice(0, 12),
+            searchTerms: String(title || '').trim().split(/\s+/).filter(Boolean).slice(0, 12),
             searchPage: 1,
             size: 25,
             searchOptions: {
@@ -994,13 +994,13 @@ steam-extension-all-in-one */
             .replace(/[’'\u2018\u2019]/g, '')
             .replace(/&/g, ' and ')
             .replace(/[^a-z0-9]+/g, ' ')
-            .replace(/\\s+/g, ' ')
+            .replace(/\s+/g, ' ')
             .trim();
     }
 
     function stripHltbEditionSuffix(value) {
         return String(value || '').replace(
-            /\\b(definitive edition|complete edition|ultimate edition|deluxe edition|enhanced edition|special edition|gold edition|game of the year edition|goty edition|anniversary edition|remastered|remaster|director s cut|collectors edition)\\s*$/,
+            /\b(definitive edition|complete edition|ultimate edition|deluxe edition|enhanced edition|special edition|gold edition|game of the year edition|goty edition|anniversary edition|remastered|remaster|director s cut|collectors edition)\s*$/,
             ''
         ).trim();
     }
@@ -1014,7 +1014,7 @@ steam-extension-all-in-one */
     }
 
     function getHltbReleaseYear(value) {
-        const match = String(value || '').match(/\\b(19|20)\\d{2}\\b/);
+        const match = String(value || '').match(/\b(19|20)\d{2}\b/);
         return match ? Number(match[0]) : null;
     }
 
@@ -1061,7 +1061,7 @@ steam-extension-all-in-one */
             if (!canonicalName) continue;
 
             const aliases = [String(item.game_alias || '')]
-                .concat(String(item.game_alias || '').split(/[;|\\n]+/))
+                .concat(String(item.game_alias || '').split(/[;|]+/))
                 .map(value => value.trim())
                 .filter(Boolean);
             const matchNames = [canonicalName].concat(aliases);
