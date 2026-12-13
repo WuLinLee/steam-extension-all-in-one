@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.41
+// @version      2.42
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -761,9 +761,8 @@ steam-extension-all-in-one */
         return (Math.round(value * 10) / 10).toFixed(1) + ' 小时';
     }
 
-    function fetchHltbBySteamAppId(targetAppId) {
+    function fetchHltbByApiPath(apiPath, requestedSteamAppId, expectedHltbId, source, validateSteamAppId) {
         return new Promise(resolve => {
-            const steamAppId = String(targetAppId == null ? '' : targetAppId).trim();
             let settled = false;
             const finish = value => {
                 if (settled) return;
@@ -771,7 +770,7 @@ steam-extension-all-in-one */
                 resolve(value);
             };
 
-            if (!/^\d+$/.test(steamAppId) || typeof GM_xmlhttpRequest !== 'function') {
+            if (typeof GM_xmlhttpRequest !== 'function') {
                 finish(null);
                 return;
             }
@@ -784,7 +783,7 @@ steam-extension-all-in-one */
             try {
                 GM_xmlhttpRequest({
                     method: 'GET',
-                    url: 'https://hltbapi.codepotatoes.de/steam/' + encodeURIComponent(steamAppId),
+                    url: 'https://hltbapi.codepotatoes.de/' + apiPath,
                     headers: { Accept: 'application/json' },
                     timeout: 7000,
                     onload: response => {
@@ -795,11 +794,19 @@ steam-extension-all-in-one */
 
                         try {
                             const data = JSON.parse(response.responseText || '{}');
-                            const hltbId = Number(data && data.hltbId);
+                            const responseHltbId = Number(data && data.hltbId);
+                            const hltbId = Number.isSafeInteger(responseHltbId) && responseHltbId > 0
+                                ? responseHltbId
+                                : Number(expectedHltbId || 0);
                             const title = String(data && data.title || '').trim();
-                            const returnedAppId = String(data && data.steamAppId || steamAppId);
+                            const requestedAppId = String(requestedSteamAppId == null
+                                ? ''
+                                : requestedSteamAppId).trim();
+                            const returnedAppId = String(data && data.steamAppId || requestedAppId);
+
                             if (!Number.isSafeInteger(hltbId) || hltbId <= 0 || !title ||
-                                returnedAppId !== steamAppId) {
+                                (expectedHltbId && hltbId !== Number(expectedHltbId)) ||
+                                (validateSteamAppId && returnedAppId !== requestedAppId)) {
                                 finish(null);
                                 return;
                             }
@@ -833,7 +840,7 @@ steam-extension-all-in-one */
                                 mainStoryWithExtras: mainStoryWithExtras,
                                 completionist: completionist,
                                 lastUpdatedAt: data.lastUpdatedAt || '',
-                                source: 'steam-appid-api'
+                                source: source
                             });
                         } catch (error) {
                             console.warn('[Steam++ HLTB] 在线 API 响应解析失败：', error);
@@ -845,10 +852,34 @@ steam-extension-all-in-one */
                     onabort: () => finish(null)
                 });
             } catch (error) {
-                console.warn('[Steam++ HLTB] 在线 API 请求无法发起：', error);
+                console.warn('[Steam++ HLTB] 在线查询请求无法发起：', error);
                 finish(null);
             }
         });
+    }
+
+    function fetchHltbBySteamAppId(targetAppId) {
+        const steamAppId = String(targetAppId == null ? '' : targetAppId).trim();
+        if (!/^\\d+$/.test(steamAppId)) return Promise.resolve(null);
+        return fetchHltbByApiPath(
+            'steam/' + encodeURIComponent(steamAppId),
+            steamAppId,
+            null,
+            'steam-appid-api',
+            true
+        );
+    }
+
+    function fetchHltbByHltbId(targetHltbId, requestedSteamAppId) {
+        const hltbId = String(targetHltbId == null ? '' : targetHltbId).trim();
+        if (!/^\\d+$/.test(hltbId)) return Promise.resolve(null);
+        return fetchHltbByApiPath(
+            'hltb/' + encodeURIComponent(hltbId),
+            requestedSteamAppId,
+            Number(hltbId),
+            'hltb-id-api',
+            false
+        );
     }
 
     async function fetchHltbByRelatedAppIds(targetAppId) {
@@ -889,9 +920,11 @@ steam-extension-all-in-one */
         if (state.loading) {
             body = '<div class="notice">正在查询 HLTB 在线接口，请稍候…</div>';
         } else if (game) {
-            const sourceLabel = game.source === 'steam-appid-api-related'
-                ? '通过关联 Steam AppID ' + game.relatedSteamAppId + ' 找到'
-                : '来源：HLTB 在线 AppID 接口';
+            const sourceLabel = game.source === 'hltb-id-api'
+                ? '通过已核实的 HLTB ID ' + game.hltbId + ' 获取'
+                : (game.source === 'steam-appid-api-related'
+                    ? '通过关联 Steam AppID ' + game.relatedSteamAppId + ' 找到'
+                    : '来源：HLTB 在线 AppID 接口');
             const cover = game.imageUrl
                 ? '<img class="cover" src="' + escapeHltbHtml(game.imageUrl)
                     + '" alt="' + escapeHltbHtml(game.title) + ' 封面">'
@@ -1060,9 +1093,15 @@ steam-extension-all-in-one */
                             game = null;
                         }
 
-                        // 第一步未命中时，按静态关联组逐个请求其他地区 AppID。
+                        // Steam AppID 未命中时，先尝试同组其他地区 AppID。
                         if (!game) {
                             game = await fetchHltbByRelatedAppIds(targetAppId);
+                        }
+
+                        // 仍未命中时，使用映射表中已核实的 HLTB ID 直接取回该游戏数据。
+                        // 只有返回的 HLTB ID 与映射值完全一致，才接受结果。
+                        if (!game && verifiedGroup) {
+                            game = await fetchHltbByHltbId(verifiedGroup[0], targetAppId);
                         }
 
                         if (!resultWindow || resultWindow.closed) return;
@@ -1070,19 +1109,24 @@ steam-extension-all-in-one */
                             renderHltbPopup(resultWindow, { query: displayName, game: game });
                             hltbBtn.title = 'HLTB：' + game.title;
                         } else {
+                            const fallbackMessage = verifiedGroup
+                                ? 'Steam AppID 查询未取得通关数据；已核实 HLTB ID，但在线详情接口暂时没有返回可用时长。'
+                                : '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。';
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
+                                hltbId: verifiedGroup ? verifiedGroup[0] : null,
                                 notFound: true,
-                                message: '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。',
+                                message: fallbackMessage,
                                 onRetry: runQuery
                             });
-                            hltbBtn.title = 'HLTB 未找到';
+                            hltbBtn.title = verifiedGroup ? 'HLTB 数据暂不可用' : 'HLTB 未找到';
                         }
                     } catch (error) {
                         console.warn('[Steam++ HLTB] 在线查询失败：', error);
                         if (resultWindow && !resultWindow.closed) {
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
+                                hltbId: verifiedGroup ? verifiedGroup[0] : null,
                                 error: error && error.message ? error.message : 'HLTB 查询失败',
                                 onRetry: runQuery
                             });
