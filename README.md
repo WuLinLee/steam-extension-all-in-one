@@ -1,6 +1,6 @@
 # Steam Extension All-in-One
 
-将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.41**。
+将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库提供两个运行方式不同的脚本：**整合版 v1.12** 和 **Steam++ 快捷版 v2.42**。
 
 > **脚本一和脚本二是二选一。不要同时启用，也不要同时安装两个版本。** 两个版本包含大量重复功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -10,7 +10,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.41（也可在 Tampermonkey 中运行）
+### 脚本二：Steam++ 快捷版 v2.42（也可在 Tampermonkey 中运行）
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -85,7 +85,7 @@
 
 1. 通过 Steam `/api/appdetails` 获取英文游戏标题；如果当前条目是 DLC，则读取 `fullgame.appid`，改查对应本体。
 2. 直接请求在线接口 `https://hltbapi.codepotatoes.de/steam/{AppID}`。
-3. 第一步未命中时，才检查脚本内嵌的人工核实地区版 AppID 关联表，依次请求同组其他地区 AppID；关联查询会校验返回的 HLTB ID，避免把不同游戏误认为同一款。
+3. Steam AppID 未命中时，检查脚本内嵌的人工核实映射表，依次请求同组其他地区 AppID；关联查询会校验返回的 HLTB ID。\n4. 同组 AppID 仍未命中时，使用该组已核实的 HLTB ID 请求 `https://hltbapi.codepotatoes.de/hltb/{HLTB ID}`；只有返回的 HLTB ID 与映射值一致才接受。
 
 当前保留原有 **16 组地区版 AppID 映射**（11 组共享映射、5 组单 AppID 映射），并保留 OneShot 映射，合计 **17 个 HLTB 分组**。本轮在既有分组中补齐两组欧美版 AppID：零之轨迹：改 / Trails from Zero（HLTB ID `10599`，AppID `1457520`、`1668510`）和 Ys IX -Monstrum NOX-（HLTB ID `70939`，AppID `1351630`、`1732330`）。OneShot 仍使用 Steam AppID `420530` 对应 HLTB ID `36582`。
 
@@ -133,15 +133,15 @@
 | 脚本 | 当前版本 | 适用方式 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.12** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.41** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.42** | Steam++ 脚本配置 / Tampermonkey |
 
 本次更新：
 
-- 脚本二升级至 **v2.41**：保留 v2.40 的在线查询方案和 OneShot 统一映射；补齐零之轨迹：改 / Trails from Zero（AppID `1668510`，HLTB ID `10599`）及 Ys IX（AppID `1351630`，HLTB ID `70939`）的欧美版关联 AppID。
-- 原有 **16 组地区版 AppID 映射完整保留**；OneShot 保留为第 17 个 HLTB 分组。零之轨迹：改的 `10599` 分组现含 `1457520`、`1668510`；Ys IX 的 `70939` 分组现含 `1351630`、`1732330`。关联查询仍通过在线 Steam AppID → HLTB API 请求，并校验预期 HLTB ID。
+- 脚本二升级至 **v2.42**：新增通用 HLTB ID 回退。Steam AppID 与同组地区版 AppID 查询均未命中时，使用映射表中的 HLTB ID 请求 `/hltb/{id}`，并严格校验返回 ID；OneShot 和其他所有已映射游戏共用此流程。
+- 原有 **16 组地区版 AppID 映射完整保留**；OneShot 保留为第 17 个 HLTB 分组。Steam AppID 及地区关联查询后，所有映射项目还会尝试通过 `/hltb/{id}` 取回详情和通关时间；仅接受匹配预期 HLTB ID 的结果。
 - 保留 Steam 原生独立 CEF 弹窗、原有 HLTB 按钮位置与样式，以及 DLC 自动回退到本体 `fullgame.appid` 的处理。
 - 恢复 HLTB API 返回的封面图展示，并在弹窗右下角常驻 HLTB 入口：命中时直达对应游戏详情，未命中时保留 HLTB 官网入口。
-- OneShot 不使用独立直达逻辑；其 AppID 与 HLTB ID 继续纳入统一映射表，按与其他项目相同的流程查询和校验。只有在线查询命中后才直达对应游戏详情。
+- OneShot 不使用独立直达逻辑；其 AppID 与 HLTB ID 继续纳入统一映射表，和其他映射游戏一样先查 Steam AppID，再按需回退到 HLTB ID 接口。
 - 未命中时显示提示和「重新查询」按钮，右下角入口仍可打开 HLTB 官网。
 - 本次只更新脚本二；脚本一及脚本二的其他既有功能保持不变。
 
