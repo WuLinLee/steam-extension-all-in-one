@@ -3,7 +3,7 @@
 将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库保留两份用途相近、运行环境不同的脚本：
 
 - **脚本一：Tampermonkey 整合版 v1.12**
-- **脚本二：Steam++ 快捷版 v2.53**（也可在 Tampermonkey 中运行）
+- **脚本二：Steam++ 快捷版 v2.54**（也可在 Tampermonkey 中运行）
 
 > **两份脚本二选一。不要同时启用。** 两份脚本包含重复的史低、进包和 SteamPy 功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -13,7 +13,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.53
+### 脚本二：Steam++ 快捷版 v2.54
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -58,12 +58,11 @@
 1. 读取当前 Steam AppID 的在线数据；若 Steam 条目是 DLC，则尝试使用 Steam /api/appdetails 返回的 fullgame.appid 回退到本体。
 2. 首先请求 hltbapi.codepotatoes.de 的 /steam/{AppID} 接口。
 3. 未命中时，如果 AppID 属于脚本内人工核实的映射组，则依次尝试同组的其他地区版 AppID，并核对返回的 HLTB ID。
-4. 仍未命中时，再通过 /hltb/{HLTB ID} 请求映射对应的数据；只有返回的 HLTB ID 与映射值一致才接受。
-5. 成功时显示主线、主线 + 额外内容、100% 完成时长，以及在线接口提供的最后更新时间（如果有）。
+4. 成功时显示主线、主线 + 额外内容、100% 完成时长，以及在线接口提供的最后更新时间（如果有）。
 
 脚本二当前包含 **18 组人工核实映射**：16 组地区版关联映射、OneShot 和 Wuppo。OneShot 使用 Steam AppID 420530 对应 HLTB ID 36582；Wuppo 使用 Steam AppID 400630 对应 HLTB ID 40259。
 
-**脚本二没有 HLTB 官网站内搜索、搜索令牌获取、离线 HLTB 数据库或本地 HLTB 时长缓存。** 如果在线 AppID 接口及已核实映射都无法返回可用数据，弹窗会显示失败原因和“重新查询”按钮；它不会自动在 HLTB 官网搜索，也不会注入 HLTB 网页脚本。
+**脚本二没有 HLTB ID 直查回退、HLTB 官网站内搜索、搜索令牌获取、离线 HLTB 数据库或本地 HLTB 时长缓存。** 如果当前 AppID 及已核实映射组中的关联 AppID 在线查询都无法返回可用数据，弹窗会显示失败原因和“重新查询”按钮；它不会自动在 HLTB 官网搜索，也不会注入 HLTB 网页脚本。
 
 ### 4. SteamDB 快捷入口（仅脚本二）
 
@@ -104,7 +103,10 @@ HLTB for Steam 1.1.8 和 PY查价助手 1.0 的个人解包备份位于 [WuLinLe
 | 脚本 | 版本 | 运行环境 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.12** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.53** | Steam++ 脚本配置 / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.54** | Steam++ 脚本配置 / Tampermonkey |
+
+**v2.54：**
+- 删除通过映射中的 HLTB ID 直接请求 `/hltb/{HLTB ID}` 的回退；保留原有 Steam AppID 查询、关联地区版 AppID 查询及映射校验顺序。
 
 **v2.53：**
 - 清理未使用的 GM 权限、重复的页面匹配声明、未读取的数据标记和失效样式。

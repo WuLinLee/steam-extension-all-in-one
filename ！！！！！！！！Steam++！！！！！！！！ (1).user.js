@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.53
+// @version      2.54
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -872,18 +872,6 @@ steam-extension-all-in-one */
         );
     }
 
-    function fetchHltbByHltbId(targetHltbId, requestedSteamAppId) {
-        const hltbId = String(targetHltbId == null ? '' : targetHltbId).trim();
-        if (!/^\d+$/.test(hltbId)) return Promise.resolve(null);
-        return fetchHltbByApiPath(
-            'hltb/' + encodeURIComponent(hltbId),
-            requestedSteamAppId,
-            Number(hltbId),
-            'hltb-id-api',
-            false
-        );
-    }
-
     async function fetchHltbByRelatedAppIds(targetAppId) {
         const group = getHltbVerifiedAppIdGroup(targetAppId);
         if (!group) return null;
@@ -923,11 +911,9 @@ steam-extension-all-in-one */
         if (state.loading) {
             body = '<div class="notice">正在查询 HLTB 在线接口，请稍候…</div>';
         } else if (game) {
-            const sourceLabel = game.source === 'hltb-id-api'
-                ? '通过已核实的 HLTB ID ' + game.hltbId + ' 获取'
-                : (game.source === 'steam-appid-api-related'
-                    ? '通过关联 Steam AppID ' + game.relatedSteamAppId + ' 找到'
-                    : '来源：HLTB 在线 AppID 接口');
+            const sourceLabel = game.source === 'steam-appid-api-related'
+                ? '通过关联 Steam AppID ' + game.relatedSteamAppId + ' 找到'
+                : '来源：HLTB 在线 AppID 接口';
             const updatedDate = formatHltbUpdatedDate(game.lastUpdatedAt);
             const updatedLabel = updatedDate ? ' · 在线数据更新于 ' + updatedDate : '';
             const cover = game.imageUrl
@@ -1103,20 +1089,14 @@ steam-extension-all-in-one */
                             game = await fetchHltbByRelatedAppIds(targetAppId);
                         }
 
-                        // 仍未命中时，使用映射表中已核实的 HLTB ID 直接取回该游戏数据。
-                        // 只有返回的 HLTB ID 与映射值完全一致，才接受结果。
-                        if (!game && verifiedGroup) {
-                            game = await fetchHltbByHltbId(verifiedGroup[0], targetAppId);
-                        }
-
                         if (!resultWindow || resultWindow.closed) return;
                         if (game) {
                             renderHltbPopup(resultWindow, { query: displayName, game: game });
                             hltbBtn.title = 'HLTB：' + game.title;
                         } else {
                             const fallbackMessage = verifiedGroup
-                                ? 'Steam AppID 查询未取得通关数据；已核实 HLTB ID，但在线详情接口暂时没有返回可用时长。'
-                                : '在线接口及已核实的关联 Steam AppID 均未找到这款游戏。';
+                                ? '当前 Steam AppID 及已核实的关联地区版 AppID 均未返回可用的通关数据。'
+                                : '在线接口未找到这款游戏。';
                             renderHltbPopup(resultWindow, {
                                 query: displayName,
                                 message: fallbackMessage,
