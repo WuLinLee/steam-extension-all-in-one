@@ -3,7 +3,7 @@
 将 Steam 历史最低价、游戏进包记录、HLTB 通关时长和 SteamPy 查价整合到 Steam 网页中。仓库保留两份用途相近、运行环境不同的脚本：
 
 - **脚本一：Tampermonkey 整合版 v1.12**
-- **脚本二：Steam++ 快捷版 v2.66**（由 Steamcommunity 302 的 UserScript 功能加载，也可在 Tampermonkey 中运行）
+- **脚本二：Steam++ 快捷版 v2.67**（由 Steamcommunity 302 的 UserScript 功能加载，也可在 Tampermonkey 中运行）
 
 > **两份脚本二选一。不要同时启用。** 两份脚本包含重复的史低、进包和 SteamPy 功能，同时运行可能导致重复请求、重复按钮或界面冲突。
 
@@ -13,7 +13,7 @@
 
 [![安装脚本一](https://img.shields.io/badge/Install-Script%201-brightgreen?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js) [![下载脚本一](https://img.shields.io/badge/Download-Script%201-lightgrey?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/wo%20bi%20jiao%20xi%20huan%20yong%20de%20steamcha%20jian%20zheng%20he.user.js)
 
-### 脚本二：Steam++ 快捷版 v2.66
+### 脚本二：Steam++ 快捷版 v2.67
 
 [![安装脚本二](https://img.shields.io/badge/Install-Script%202-lightgrey?style=for-the-badge)](https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js) [![下载脚本二](https://img.shields.io/badge/Download-Script%202-blue?style=for-the-badge)](https://github.com/WuLinLee/steam-extension-all-in-one/blob/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js)
 
@@ -105,7 +105,10 @@ HLTB for Steam 1.1.8 和 PY查价助手 1.0 的个人解包备份位于 [WuLinLe
 | 脚本 | 版本 | 运行环境 |
 | :--- | :---: | :--- |
 | 脚本一：Tampermonkey 整合版 | **1.12** | Tampermonkey / 兼容用户脚本管理器 |
-| 脚本二：Steam++ 快捷版 | **2.66** | Steamcommunity 302 UserScript / Tampermonkey |
+| 脚本二：Steam++ 快捷版 | **2.67** | Steamcommunity 302 UserScript / Tampermonkey |
+
+**v2.67：**
+- 移除内嵌 HLTB 摘要的 `title` 属性及其在所有状态下的提示文案，悬停时不再弹出黑色原生提示框；点击摘要或原 HLTB 按钮打开弹窗的行为保持不变。
 
 **v2.66：**
 - 顶部日期标签由 `UPDATED` 改为 `SCANNED`，格式保持 `YY-MM-DD`。

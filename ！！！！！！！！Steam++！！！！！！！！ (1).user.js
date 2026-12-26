@@ -3,7 +3,7 @@
 // @namespace   https://github.com/WuLinLee/steam-extension-all-in-one/
 // @updateURL    https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/WuLinLee/steam-extension-all-in-one/main/%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81Steam%2B%2B%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%EF%BC%81%20%281%29.user.js
-// @version      2.66
+// @version      2.67
 // @description  steam++
 // @author         AI服务人类
 // @license      No general license · Remixed & AI‑refactored derivative work, non‑commercial study & personal‑use only
@@ -1180,6 +1180,7 @@ steam-extension-all-in-one */
     function setInlineHltbState(widget, state, game) {
         if (!widget) return;
         widget.textContent = '';
+        widget.removeAttribute('title');
         widget.classList.remove('is-loading', 'is-error', 'is-status');
         widget.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
 
@@ -1210,7 +1211,6 @@ steam-extension-all-in-one */
             widget.classList.add('is-loading', 'is-status');
             appendCell('HLTB', '', 'is-brand');
             appendStatus('加载中…');
-            widget.title = 'HowLongToBeat 查询中…（点击查看详情）';
             layoutInlineHltbCard(widget);
             return;
         }
@@ -1230,9 +1230,6 @@ steam-extension-all-in-one */
             widget.classList.add('is-status');
             appendCell('HLTB', '', 'is-brand');
             appendStatus(isError ? '查询失败' : '暂无数据');
-            widget.title = isError
-                ? 'HowLongToBeat 在线接口暂时无法访问，点击查看详情并重试'
-                : 'HowLongToBeat 暂无这款游戏的时长数据，点击查看详情';
             layoutInlineHltbCard(widget);
             return;
         }
@@ -1255,9 +1252,6 @@ steam-extension-all-in-one */
             appendCell(item.label, valueText, index === 0 ? 'is-main' : '');
         });
 
-        widget.title = 'HowLongToBeat：' + items.map(item =>
-            item.label + ' ' + formatHltbHours(item.value)
-        ).join('，') + '（点击查看详情）';
         layoutInlineHltbCard(widget);
     }
 
